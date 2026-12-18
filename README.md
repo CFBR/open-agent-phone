@@ -27,7 +27,7 @@ This fork modifies Claude Phone to be **provider-agnostic, open-source first, an
 | **Text-to-Speech** | ElevenLabs only (billed) | **Two providers**: ElevenLabs _or_ local Kokoro-82M (free, open-source, runs on CPU) |
 | **AI Backend** | Claude Code CLI only | Any AI accessible via API — [extensible](docs/API-QUERY-CONTRACT.md) |
 
-The goal isn't to eliminate cloud services — it's to **never need them**. The system falls back to local, free, open-source models when you want no billing dependencies. Bring your own API keys when you want premium quality.
+The goal isn't to eliminate cloud services — it's to **never need them**. The system falls back to local, free, open-source models when you want no billing dependencies. Bring your own API keys when you want to use cloud providers.
 
 ## Prerequisites
 
@@ -170,7 +170,7 @@ TTS is selected with `TTS_PROVIDER`:
 
 | Provider | Value | Notes |
 |----------|-------|-------|
-| ElevenLabs | `elevenlabs` | Cloud, premium quality, per-character billing |
+| ElevenLabs | `elevenlabs` | Cloud, per-character billing |
 | Kokoro-82M | `kokoro` | Local, free, Apache 2.0, runs on CPU |
 | OpenAI | `openai` | OpenAI-compatible `/audio/speech` endpoint |
 | OpenRouter | `openrouter` | Uses `OPENROUTER_API_KEY` and `TTS_MODEL` |
@@ -199,7 +199,6 @@ The app posts to `{TTS_BASE_URL}/audio/speech`. If the provider has no voices en
 | `TTS_PROVIDER` | `kokoro` |
 | Required | `KOKORO_TTS_URL` (default: `http://127.0.0.1:8880`) |
 | License | Apache 2.0 |
-| Quality | #2 in TTS Arena, close to ElevenLabs |
 | Cost | **$0**, runs on your hardware |
 | RAM | ~2-3GB on CPU (Docker container) |
 | Latency | ~1-3s on CPU |
@@ -258,12 +257,12 @@ All components **except the 3CX SBC** can run in Docker containers on a single m
 
 | Component | Docker? | Image |
 |-----------|---------|-------|
-| **voice-app** | ✓ | `voice-app/Dockerfile` (built locally) |
-| **drachtio** | ✓ | `drachtio/drachtio-server` |
-| **freeswitch** | ✓ | `drachtio/drachtio-freeswitch-mrf` |
-| **kokoro-tts** | ✓ | `ghcr.io/remsky/kokoro-fastapi-cpu` |
-| **claude-api-server** | ✓ | `docker/api-server/Dockerfile` |
-| **3CX SBC** | ⚠️ Community images | Needs official 3CX support or manual setup |
+| **voice-app** | Yes | `voice-app/Dockerfile` (built locally) |
+| **drachtio** | Yes | `drachtio/drachtio-server` |
+| **freeswitch** | Yes | `drachtio/drachtio-freeswitch-mrf` |
+| **kokoro-tts** | Yes | `ghcr.io/remsky/kokoro-fastapi-cpu` |
+| **claude-api-server** | Yes | `docker/api-server/Dockerfile` |
+| **3CX SBC** | Community images | Needs official 3CX support or manual setup |
 
 ### claude-api-server in Docker
 

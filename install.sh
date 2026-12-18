@@ -1,13 +1,13 @@
 #!/bin/bash
 set -e
 
-# Claude Phone CLI Installer
+# Claude Phone CLI installer
 # Usage: curl -sSL https://raw.githubusercontent.com/.../install.sh | bash
 
 INSTALL_DIR="$HOME/.claude-phone-cli"
 REPO_URL="https://github.com/CFBR/open-agent-phone.git"
 
-echo "🎯 Claude Phone CLI Installer"
+echo "Claude Phone CLI installer"
 echo ""
 
 # Detect OS
@@ -42,7 +42,7 @@ esac
 # Function to install Node.js
 install_nodejs() {
   echo ""
-  echo "📦 Installing Node.js..."
+  echo "Installing Node.js"
   case "$PKG_MANAGER" in
     apt)
       # Install Node.js 20.x LTS via NodeSource
@@ -70,13 +70,13 @@ install_nodejs() {
 # Function to install Docker
 install_docker() {
   echo ""
-  echo "📦 Installing Docker..."
+  echo "Installing Docker"
   case "$PKG_MANAGER" in
     apt)
       # Install Docker via official script
       curl -fsSL https://get.docker.com | sudo sh
       sudo usermod -aG docker $USER
-      echo "⚠️  You may need to log out and back in for Docker group to take effect"
+      echo "! You may need to log out and back in for Docker group to take effect"
       ;;
     dnf)
       sudo dnf install -y docker
@@ -91,7 +91,7 @@ install_docker() {
       sudo usermod -aG docker $USER
       ;;
     brew)
-      echo "📦 Docker Desktop required on macOS"
+      echo "Docker Desktop is required on macOS"
       echo "  Install from: https://www.docker.com/products/docker-desktop"
       echo ""
       read -p "Press Enter after installing Docker Desktop..."
@@ -107,7 +107,7 @@ install_docker() {
 # Function to install git
 install_git() {
   echo ""
-  echo "📦 Installing git..."
+  echo "Installing git"
   case "$PKG_MANAGER" in
     apt)
       sudo apt-get update && sudo apt-get install -y git
@@ -130,7 +130,7 @@ install_git() {
 }
 
 echo ""
-echo "Checking prerequisites..."
+echo "Checking prerequisites"
 echo ""
 
 # Check git
@@ -192,10 +192,10 @@ fi
 # Check Docker permissions (Linux only)
 if [ "$OS" = "Linux" ]; then
   if ! docker info &> /dev/null 2>&1; then
-    echo "⚠️  Docker permission issue"
-    echo "  Adding user to docker group..."
+    echo "! Docker permission issue"
+    echo "  Adding user to docker group"
     sudo usermod -aG docker $USER
-    echo "  ⚠️  You need to log out and back in, OR run: newgrp docker"
+    echo "  ! You need to log out and back in, or run: newgrp docker"
     echo ""
     read -p "Continue anyway? (Y/n) " -n 1 -r
     echo
@@ -207,7 +207,7 @@ fi
 
 # Check Claude CLI (optional - only needed for API server)
 if ! command -v claude &> /dev/null; then
-  echo "⚠️  Claude CLI not found (needed for API server only)"
+  echo "! Claude CLI not found (needed for API server only)"
   echo "  Install from: https://claude.ai/download"
 else
   echo "✓ Claude CLI installed"
@@ -216,18 +216,18 @@ fi
 # Clone or update repository
 echo ""
 if [ -d "$INSTALL_DIR" ]; then
-  echo "Updating existing installation..."
+  echo "Updating existing installation"
   cd "$INSTALL_DIR"
   git pull origin main
 else
-  echo "Cloning Claude Phone..."
+  echo "Cloning Claude Phone"
   git clone "$REPO_URL" "$INSTALL_DIR"
   cd "$INSTALL_DIR"
 fi
 
 # Install CLI dependencies
 echo ""
-echo "Installing dependencies..."
+echo "Installing dependencies"
 cd "$INSTALL_DIR/cli"
 npm install --silent --production
 
@@ -243,7 +243,7 @@ if [ "$OS" = "Linux" ]; then
 
   if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
     echo ""
-    echo "⚠️  Adding $HOME/.local/bin to PATH..."
+    echo "! Adding $HOME/.local/bin to PATH"
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
     export PATH="$HOME/.local/bin:$PATH"
   fi
@@ -257,9 +257,7 @@ else
 fi
 
 echo ""
-echo "════════════════════════════════════════════"
-echo "✓ Installation complete!"
-echo "════════════════════════════════════════════"
+echo "✓ Installation complete"
 echo ""
 echo "Next steps:"
 echo "  claude-phone setup    # Configure your installation"

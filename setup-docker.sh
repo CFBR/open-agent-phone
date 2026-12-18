@@ -16,13 +16,13 @@
 #   - Starts all containers via docker-compose.full.yml
 #   - Shows status and logs
 #
-# Zero-billing defaults:
-#   AI_BACKEND=ollama  +  TTS_PROVIDER=kokoro  →  no API keys needed
+# Local defaults:
+#   AI_BACKEND=ollama and TTS_PROVIDER=kokoro need no API keys
 #
 # CPU compatibility:
-#   ⚠  If your server runs under QEMU/KVM with an old virtual CPU,
-#      FreeSWITCH will be built from source with AVX disabled.
-#      This adds ~30min to setup time but ensures compatibility.
+#   If your server runs under QEMU/KVM with an old virtual CPU,
+#   FreeSWITCH will be built from source with AVX disabled.
+#   This adds ~30min to setup time but ensures compatibility.
 #
 # ============================================================================
 
@@ -34,26 +34,25 @@ cd "$SCRIPT_DIR"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
 NC='\033[0m'
 
-echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}  Open Agent Phone — Full Docker Setup${NC}"
-echo -e "${BLUE}========================================${NC}"
+echo -e "${BOLD}Open Agent Phone full Docker setup${NC}"
 echo ""
 
 # ---- Prerequisites ----
-echo -e "${YELLOW}[1/6] Checking prerequisites...${NC}"
+echo -e "${BOLD}[1/6] Checking prerequisites${NC}"
 
 if ! command -v docker &> /dev/null; then
-    echo -e "${RED}Docker not found. Install Docker first:${NC}"
-    echo "  curl -fsSL https://get.docker.com | sh"
+    echo -e "${RED}✗ Docker not found. Install Docker first:${NC}"
+    echo -e "  ${CYAN}curl -fsSL https://get.docker.com | sh${NC}"
     exit 1
 fi
 
 if ! docker info &> /dev/null; then
-    echo -e "${RED}Docker daemon not running. Start it:${NC}"
-    echo "  sudo systemctl start docker"
+    echo -e "${RED}✗ Docker daemon not running. Start it:${NC}"
+    echo -e "  ${CYAN}sudo systemctl start docker${NC}"
     exit 1
 fi
 
@@ -64,36 +63,36 @@ if docker compose version &> /dev/null; then
 elif docker-compose --version &> /dev/null; then
     COMPOSE_CMD="docker-compose"
 else
-    echo -e "${RED}Docker Compose not found. Install it:${NC}"
-    echo "  sudo apt install docker-compose-plugin"
+    echo -e "${RED}✗ Docker Compose not found. Install it:${NC}"
+    echo -e "  ${CYAN}sudo apt install docker-compose-plugin${NC}"
     exit 1
 fi
 
-echo -e "  Docker:        ${GREEN}$(docker --version)${NC}"
-echo -e "  Compose:       ${GREEN}$($COMPOSE_CMD version)${NC}"
-echo -e "  Architecture:  ${GREEN}$(uname -m)${NC}"
+echo "  Docker:        $(docker --version)"
+echo "  Compose:       $($COMPOSE_CMD version)"
+echo "  Architecture:  $(uname -m)"
 echo ""
 
 # Check if AVX is available (affects freeswitch build)
 if ! grep -q ' avx ' /proc/cpuinfo 2>/dev/null; then
-    echo -e "  ${YELLOW}  ⚠  CPU lacks AVX — FreeSWITCH will be built from source${NC}"
-    echo -e "  ${YELLOW}  This adds ~30min to the first setup.${NC}"
+    echo -e "  ${YELLOW}! CPU lacks AVX; FreeSWITCH will be built from source${NC}"
+    echo -e "  ${YELLOW}This adds ~30min to the first setup.${NC}"
     echo ""
 fi
 
 # ---- .env ----
-echo -e "${YELLOW}[2/6] Checking .env configuration...${NC}"
+echo -e "${BOLD}[2/6] Checking .env configuration${NC}"
 if [ ! -f .env ]; then
-    echo -e "${YELLOW}  No .env found. Copying from .env.example...${NC}"
+    echo -e "  ${YELLOW}! No .env found; copied from .env.example${NC}"
     cp .env.example .env
-    echo -e "  ${RED}WARNING: Edit .env with your settings before continuing!${NC}"
-    echo -e "  ${YELLOW}  At minimum, set:${NC}"
-    echo -e "  ${YELLOW}    EXTERNAL_IP  → your server's LAN IP${NC}"
-    echo -e "  ${YELLOW}    SIP_DOMAIN   → your 3CX FQDN (if using 3CX)${NC}"
-    echo -e "  ${YELLOW}Then re-run this script.${NC}"
+    echo -e "  ${RED}✗ Edit .env with your settings before continuing${NC}"
+    echo "  At minimum, set:"
+    echo "    EXTERNAL_IP: your server's LAN IP"
+    echo "    SIP_DOMAIN: your 3CX FQDN (if using 3CX)"
+    echo "  Then re-run this script."
     exit 1
 else
-    echo -e "  .env ${GREEN}found${NC}"
+    echo -e "  ${GREEN}✓ .env found${NC}"
 fi
 echo ""
 
@@ -101,74 +100,72 @@ echo ""
 set -a; source .env; set +a
 
 # ---- Pull images ----
-echo -e "${YELLOW}[3/6] Pulling Docker images...${NC}"
+echo -e "${BOLD}[3/6] Pulling Docker images${NC}"
 
 $COMPOSE_CMD -f docker-compose.full.yml pull drachtio kokoro-tts ollama 2>&1 | while IFS= read -r line; do
     if [[ $line == *"Pulled"* ]] || [[ $line == *" pulling"* ]] || [[ $line == *" already"* ]]; then
-        echo -e "  ${GREEN}$line${NC}"
+        echo -e "  ${GREEN}✓ $line${NC}"
     fi
 done
-echo -e "  ${GREEN}Images pulled${NC}"
+echo -e "  ${GREEN}✓ Images pulled${NC}"
 echo ""
 
 # ---- Build custom images ----
-echo -e "${YELLOW}[4/6] Building custom Docker images...${NC}"
+echo -e "${BOLD}[4/6] Building custom Docker images${NC}"
 
-echo -e "  Building freeswitch (compatibility build)..."
+echo "  Building freeswitch (compatibility build)"
 $COMPOSE_CMD -f docker-compose.full.yml build freeswitch 2>&1 | tail -1
 
-echo -e "  Building api-server..."
+echo "  Building api-server"
 $COMPOSE_CMD -f docker-compose.full.yml build ai-backend 2>&1 | tail -1
 
-echo -e "  Building voice-app..."
+echo "  Building voice-app"
 $COMPOSE_CMD -f docker-compose.full.yml build voice-app 2>&1 | tail -1
 
-echo -e "  ${GREEN}Custom images built${NC}"
+echo -e "  ${GREEN}✓ Custom images built${NC}"
 echo ""
 
 # ---- Pull Ollama model ----
-echo -e "${YELLOW}[5/6] Pulling default Ollama model...${NC}"
+echo -e "${BOLD}[5/6] Pulling default Ollama model${NC}"
 if [ "$AI_BACKEND" = "ollama" ]; then
     MODEL="${OLLAMA_MODEL:-llama3.2:3b}"
-    echo -e "  Model: ${BLUE}$MODEL${NC} (this may take a few minutes)"
+    echo -e "  Model: ${CYAN}$MODEL${NC} (this may take a few minutes)"
 
     # Pull through Compose so the model lands in the same named volume the
     # service uses (Compose prefixes volume names with the project name).
     $COMPOSE_CMD -f docker-compose.full.yml up -d ollama
     sleep 3
     if $COMPOSE_CMD -f docker-compose.full.yml exec -T ollama ollama pull "$MODEL"; then
-        echo -e "  ${GREEN}Model pulled${NC}"
+        echo -e "  ${GREEN}✓ Model pulled${NC}"
     else
-        echo -e "  ${YELLOW}Model pull failed; Ollama will retry on first query${NC}"
+        echo -e "  ${YELLOW}! Model pull failed; Ollama will retry on first query${NC}"
     fi
 else
-    echo -e "  ${YELLOW}Skipping (AI_BACKEND is $AI_BACKEND, not ollama)${NC}"
+    echo "  Skipping: AI_BACKEND is $AI_BACKEND, not ollama"
 fi
 echo ""
 
 # ---- Start services ----
-echo -e "${YELLOW}[6/6] Starting services...${NC}"
+echo -e "${BOLD}[6/6] Starting services${NC}"
 
 $COMPOSE_CMD -f docker-compose.full.yml up -d 2>&1
 
 echo ""
-echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}  All services started!${NC}"
-echo -e "${GREEN}========================================${NC}"
+echo -e "${GREEN}✓ All services started${NC}"
 echo ""
-echo -e "  ${BLUE}Status:${NC}"
+echo "  Status"
 $COMPOSE_CMD -f docker-compose.full.yml ps 2>&1
 echo ""
-echo -e "  ${BLUE}View logs:${NC}    $COMPOSE_CMD -f docker-compose.full.yml logs -f"
-echo -e "  ${BLUE}Stop all:${NC}     $COMPOSE_CMD -f docker-compose.full.yml down"
-echo -e "  ${BLUE}Voice API:${NC}    http://${EXTERNAL_IP:-127.0.0.1}:3000"
+echo -e "  View logs:    ${CYAN}$COMPOSE_CMD -f docker-compose.full.yml logs -f${NC}"
+echo -e "  Stop all:     ${CYAN}$COMPOSE_CMD -f docker-compose.full.yml down${NC}"
+echo -e "  Voice API:    ${CYAN}http://${EXTERNAL_IP:-127.0.0.1}:3000${NC}"
 echo ""
-echo -e "  ${YELLOW}First startup notes:${NC}"
-echo -e "  - Ollama will auto-pull the model on first query (~2min)"
-echo -e "  - Kokoro TTS loads models on first TTS request (~30s)"
-echo -e "  - 3CX SBC must be installed NATIVELY (not in Docker)"
-echo -e "    See docker/sbc/Dockerfile for details"
+echo -e "  ${BOLD}First startup notes${NC}"
+echo "  • Ollama will auto-pull the model on first query (~2min)."
+echo "  • Kokoro TTS loads models on first TTS request (~30s)."
+echo "  • Install the 3CX SBC natively, not in Docker."
+echo "    See docker/sbc/Dockerfile for details."
 echo ""
-echo -e "  ${YELLOW}Zero-billing?${NC}"
-echo -e "  AI_BACKEND=${AI_BACKEND:-ollama} + TTS_PROVIDER=${TTS_PROVIDER:-kokoro}"
+echo "  Local defaults"
+echo "  AI_BACKEND=${AI_BACKEND:-ollama} + TTS_PROVIDER=${TTS_PROVIDER:-kokoro}"
 echo -e "  ${GREEN}✓ No API keys needed${NC}"
