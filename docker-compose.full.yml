@@ -23,7 +23,7 @@ services:
   # 3CX SBC — Session Border Controller (connects to 3CX cloud)
   # ------------------------------------------------------------------
   #
-  # ⚠️  As of 2026, 3CX no longer provides a standalone x86 Debian package.
+  # Note: As of 2026, 3CX no longer provides a standalone x86 Debian package.
   #    The SBC must be installed natively on your host or via the 3CX
   #    Debian ISO. See docker/sbc/Dockerfile for details.
   #
@@ -104,7 +104,6 @@ services:
   # Kokoro TTS — Local text-to-speech (OpenAI-compatible API)
   # ------------------------------------------------------------------
   # ~2-3GB RAM on CPU. Free, no API key needed.
-  # Quality: #2 in TTS Arena (behind ElevenLabs, better than most paid)
   # ------------------------------------------------------------------
   kokoro-tts:
     image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
@@ -185,7 +184,7 @@ services:
   # Runs Llama 3.2 3B by default (~2GB RAM, works on CPU).
   # For better quality, swap to a larger model in OLLAMA_MODEL.
   #
-  # ⚠️ First startup: Ollama auto-pulls the model on first request.
+  # Note: First startup: Ollama auto-pulls the model on first request.
   #    This may take a few minutes depending on model size and
   #    internet speed. Subsequent starts are instant.
   # ------------------------------------------------------------------
