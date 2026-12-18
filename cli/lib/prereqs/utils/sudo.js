@@ -1,6 +1,6 @@
 import { execSync } from 'child_process';
-import chalk from 'chalk';
 import inquirer from 'inquirer';
+import { title, muted, fail, warn, accent } from '../../theme.js';
 
 /**
  * Check if current user needs sudo for privileged operations
@@ -54,11 +54,11 @@ export function checkSudoAvailable() {
  */
 export async function cacheSudoCredentials() {
   try {
-    console.log(chalk.cyan('\nCaching sudo credentials...'));
+    console.log(`\n${muted('Caching sudo credentials...')}`);
     execSync('sudo -v', { stdio: 'inherit' });
     return true;
   } catch (error) {
-    console.error(chalk.red('Failed to cache sudo credentials'));
+    console.error(fail('Failed to cache sudo credentials'));
     return false;
   }
 }
@@ -74,7 +74,7 @@ export async function withSudo(commands, options = {}) {
 
   if (!needsSudo) {
     // Running as root, no sudo needed
-    console.log(chalk.gray('Running as root, sudo not needed'));
+    console.log(muted('Running as root, sudo not needed'));
 
     for (const cmd of commands) {
       try {
@@ -94,9 +94,10 @@ export async function withSudo(commands, options = {}) {
   const sudoAvailable = checkSudoAvailable();
 
   if (!sudoAvailable.inSudoers) {
-    console.error(chalk.red('\n❌ Error: Current user is not in sudoers group'));
-    console.log(chalk.yellow('\nYou need administrator privileges to run these commands.'));
-    console.log(chalk.yellow('Ask your system administrator to add you to sudoers.'));
+    console.error(`\n${fail('Current user is not in the sudoers group')}`);
+    console.log(warn('Administrator privileges are required for these commands.'));
+    console.log(muted('Ask your system administrator to add you to sudoers.'));
+    console.log();
 
     return {
       success: false,
@@ -106,10 +107,10 @@ export async function withSudo(commands, options = {}) {
   }
 
   // Show what will run
-  console.log(chalk.yellow('\n⚠️  The following commands require administrator access:\n'));
+  console.log(`\n${warn('The following commands require administrator access:')}`);
 
   for (const cmd of commands) {
-    console.log(chalk.cyan(`  sudo ${cmd}`));
+    console.log(accent(`  sudo ${cmd}`));
   }
 
   console.log('');
@@ -148,7 +149,7 @@ export async function withSudo(commands, options = {}) {
     try {
       execSync(`sudo ${cmd}`, { stdio: 'inherit' });
     } catch (error) {
-      console.error(chalk.red(`\n❌ Command failed: ${cmd}`));
+      console.error(`\n${fail(`Command failed: ${cmd}`)}`);
 
       return {
         success: false,
@@ -166,12 +167,13 @@ export async function withSudo(commands, options = {}) {
  * @returns {void}
  */
 export function showManualInstructions(commands) {
-  console.log(chalk.yellow('\n📋 Manual installation required'));
-  console.log(chalk.gray('\nRun these commands manually:\n'));
+  console.log(title('Manual installation required'));
+  console.log(muted('Run these commands manually:'));
+  console.log();
 
   for (const cmd of commands) {
-    console.log(chalk.cyan(`  sudo ${cmd}`));
+    console.log(accent(`  sudo ${cmd}`));
   }
 
-  console.log('');
+  console.log();
 }

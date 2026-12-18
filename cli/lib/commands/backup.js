@@ -1,8 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import chalk from 'chalk';
-import ora from 'ora';
 import { getConfigPath, getConfigDir } from '../config.js';
+import { title, warn, ok, field, hint, spinner } from '../theme.js';
 
 /**
  * Get the backups directory path
@@ -17,14 +16,14 @@ function getBackupsDir() {
  * @returns {Promise<void>}
  */
 export async function backupCommand() {
-  console.log(chalk.bold.cyan('\n💾 Backing up configuration\n'));
+  console.log(title('Backing up configuration'));
 
   const configPath = getConfigPath();
 
   // Check if config exists
   if (!fs.existsSync(configPath)) {
-    console.log(chalk.yellow('⚠️  No configuration found to backup.'));
-    console.log(chalk.gray('Run "claude-phone setup" to create configuration.\n'));
+    console.log(warn('No configuration found to backup'));
+    console.log(hint('Run "claude-phone setup" to create configuration') + '\n');
     return;
   }
 
@@ -44,7 +43,7 @@ export async function backupCommand() {
   const backupPath = path.join(backupsDir, backupFilename);
 
   // Copy config to backup
-  const spinner = ora('Creating backup...').start();
+  const backupSpinner = spinner('Creating backup...');
   try {
     await fs.promises.copyFile(configPath, backupPath);
 
@@ -52,18 +51,20 @@ export async function backupCommand() {
     const stats = await fs.promises.stat(backupPath);
     const sizeMB = (stats.size / 1024).toFixed(2);
 
-    spinner.succeed('Backup created');
+    backupSpinner.succeed('Backup created');
 
     // Count existing backups
     const backups = await fs.promises.readdir(backupsDir);
     const configBackups = backups.filter(f => f.startsWith('config.') && f.endsWith('.json'));
 
-    console.log(chalk.bold.green('\n✓ Configuration backed up successfully!\n'));
-    console.log(chalk.gray(`Location: ${backupPath}`));
-    console.log(chalk.gray(`Size: ${sizeMB} KB`));
-    console.log(chalk.gray(`Total backups: ${configBackups.length}\n`));
+    console.log();
+    console.log(ok('Configuration backed up successfully'));
+    console.log(field('Location', backupPath));
+    console.log(field('Size', `${sizeMB} KB`));
+    console.log(field('Total backups', configBackups.length));
+    console.log();
   } catch (error) {
-    spinner.fail(`Backup failed: ${error.message}`);
+    backupSpinner.fail(`Backup failed: ${error.message}`);
     throw error;
   }
 }

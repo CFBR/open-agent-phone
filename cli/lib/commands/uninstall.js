@@ -1,12 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import chalk from 'chalk';
-import ora from 'ora';
 import inquirer from 'inquirer';
 import { getConfigDir, configExists } from '../config.js';
 import { stopContainers } from '../docker.js';
 import { stopServer, isServerRunning } from '../process-manager.js';
+import { title, label, warn, muted, ok, spinner, bullet, accent } from '../theme.js';
 
 /**
  * Get the CLI install directory path
@@ -56,7 +55,7 @@ async function removeDirectory(dirPath) {
  * @returns {Promise<void>}
  */
 export async function uninstallCommand() {
-  console.log(chalk.bold.red('\n🗑️  Uninstall Claude Phone\n'));
+  console.log(title('Uninstall Claude Phone'));
 
   const configDir = getConfigDir();
   const cliDir = getCliInstallDir();
@@ -64,29 +63,30 @@ export async function uninstallCommand() {
   const symlinkPath = await findSymlink();
 
   // Show what will be removed
-  console.log(chalk.bold('The following will be removed:\n'));
+  console.log(label('The following will be removed:'));
+  console.log();
 
   if (hasConfig || fs.existsSync(configDir)) {
-    console.log(chalk.yellow('  • Configuration directory:'));
-    console.log(chalk.gray(`    ${configDir}`));
-    console.log(chalk.gray('    (includes config.json, backups, generated files)'));
+    console.log(bullet('Configuration directory:'));
+    console.log(muted(`    ${configDir}`));
+    console.log(muted('    (includes config.json, backups, generated files)'));
   }
 
   if (fs.existsSync(cliDir)) {
-    console.log(chalk.yellow('\n  • CLI installation:'));
-    console.log(chalk.gray(`    ${cliDir}`));
+    console.log(bullet('CLI installation:'));
+    console.log(muted(`    ${cliDir}`));
   }
 
   if (symlinkPath) {
-    console.log(chalk.yellow('\n  • Symlink:'));
-    console.log(chalk.gray(`    ${symlinkPath}`));
+    console.log(bullet('Symlink:'));
+    console.log(muted(`    ${symlinkPath}`));
   }
 
-  console.log(chalk.yellow('\n  • Docker containers:'));
-  console.log(chalk.gray('    voice-app, drachtio, freeswitch'));
+  console.log(bullet('Docker containers: voice-app, drachtio, freeswitch'));
+  console.log();
 
   // First confirmation: Remove Claude Phone?
-  console.log(chalk.bold.red('\n⚠️  WARNING: This action cannot be undone!\n'));
+  console.log(warn('This action cannot be undone.') + '\n');
 
   const { confirmUninstall } = await inquirer.prompt([
     {
@@ -98,7 +98,7 @@ export async function uninstallCommand() {
   ]);
 
   if (!confirmUninstall) {
-    console.log(chalk.gray('\nUninstall cancelled.\n'));
+    console.log(`\n${muted('Uninstall cancelled.')}\n`);
     return;
   }
 
@@ -114,70 +114,70 @@ export async function uninstallCommand() {
     ]);
 
     if (!confirmConfig) {
-      console.log(chalk.gray('\nUninstall cancelled. Configuration preserved.\n'));
+      console.log(`\n${muted('Uninstall cancelled. Configuration preserved.')}\n`);
       return;
     }
   }
 
-  console.log(chalk.bold.cyan('\n🧹 Removing Claude Phone...\n'));
+  console.log(title('Removing Claude Phone'));
 
   // Step 1: Stop services
-  let spinner = ora('Stopping Claude API server...').start();
+  let uninstallSpinner = spinner('Stopping Claude API server...');
   try {
     if (await isServerRunning()) {
       await stopServer();
-      spinner.succeed('Claude API server stopped');
+      uninstallSpinner.succeed('Claude API server stopped');
     } else {
-      spinner.info('Claude API server not running');
+      uninstallSpinner.info('Claude API server not running');
     }
   } catch (error) {
-    spinner.warn(`Could not stop server: ${error.message}`);
+    uninstallSpinner.warn(`Could not stop server: ${error.message}`);
   }
 
-  spinner = ora('Stopping Docker containers...').start();
+  uninstallSpinner = spinner('Stopping Docker containers...');
   try {
     await stopContainers();
-    spinner.succeed('Docker containers stopped');
+    uninstallSpinner.succeed('Docker containers stopped');
   } catch (error) {
-    spinner.warn(`Could not stop containers: ${error.message}`);
+    uninstallSpinner.warn(`Could not stop containers: ${error.message}`);
   }
 
   // Step 2: Remove configuration directory
   if (fs.existsSync(configDir)) {
-    spinner = ora('Removing configuration directory...').start();
+    uninstallSpinner = spinner('Removing configuration directory...');
     try {
       await removeDirectory(configDir);
-      spinner.succeed('Configuration directory removed');
+      uninstallSpinner.succeed('Configuration directory removed');
     } catch (error) {
-      spinner.fail(`Failed to remove config directory: ${error.message}`);
+      uninstallSpinner.fail(`Failed to remove config directory: ${error.message}`);
     }
   }
 
   // Step 3: Remove CLI installation
   if (fs.existsSync(cliDir)) {
-    spinner = ora('Removing CLI installation...').start();
+    uninstallSpinner = spinner('Removing CLI installation...');
     try {
       await removeDirectory(cliDir);
-      spinner.succeed('CLI installation removed');
+      uninstallSpinner.succeed('CLI installation removed');
     } catch (error) {
-      spinner.fail(`Failed to remove CLI directory: ${error.message}`);
+      uninstallSpinner.fail(`Failed to remove CLI directory: ${error.message}`);
     }
   }
 
   // Step 4: Remove symlink
   if (symlinkPath) {
-    spinner = ora('Removing symlink...').start();
+    uninstallSpinner = spinner('Removing symlink...');
     try {
       await fs.promises.unlink(symlinkPath);
-      spinner.succeed('Symlink removed');
+      uninstallSpinner.succeed('Symlink removed');
     } catch (error) {
-      spinner.warn(`Could not remove symlink: ${error.message}`);
+      uninstallSpinner.warn(`Could not remove symlink: ${error.message}`);
     }
   }
 
-  console.log(chalk.bold.green('\n✓ Claude Phone uninstalled\n'));
-  console.log(chalk.gray('Thank you for using Claude Phone! 👋\n'));
-  console.log(chalk.gray('Note: Docker images were not removed. To clean them up, run:'));
-  console.log(chalk.gray('  docker image rm drachtio/drachtio-server:latest'));
-  console.log(chalk.gray('  docker image rm drachtio/drachtio-freeswitch-mrf:latest\n'));
+  console.log(`\n${ok('Claude Phone uninstalled')}\n`);
+  console.log(muted('Docker images were not removed. To clean them up, run:'));
+  console.log(accent('  docker image rm drachtio/drachtio-server:latest'));
+  console.log(accent('  docker image rm drachtio/drachtio-freeswitch-mrf:latest'));
+  console.log();
 }

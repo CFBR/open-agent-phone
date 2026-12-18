@@ -1,20 +1,20 @@
-import chalk from 'chalk';
 import { loadConfig, configExists, getInstallationType } from '../config.js';
 import { getContainerStatus } from '../docker.js';
 import { isServerRunning, getServerPid } from '../process-manager.js';
 import { checkClaudeApiServer } from '../network.js';
+import { title, label, field, muted, warn, fail, hint, bullet, state } from '../theme.js';
 
 /**
  * Status command - Show service status
  * @returns {Promise<void>}
  */
 export async function statusCommand() {
-  console.log(chalk.bold.cyan('\n📊 Claude Phone Status\n'));
+  console.log(title('Claude Phone status'));
 
   // Check if configured
   if (!configExists()) {
-    console.log(chalk.red('✗ Not configured'));
-    console.log(chalk.gray('  Run "claude-phone setup" first\n'));
+    console.log(fail('Not configured'));
+    console.log(hint('Run "claude-phone setup" first') + '\n');
     return;
   }
 
@@ -23,8 +23,12 @@ export async function statusCommand() {
   const isPiSplit = config.deployment && config.deployment.mode === 'pi-split';
 
   // Show installation type
-  console.log(chalk.bold('Installation Type:'));
-  console.log(chalk.gray(`  ${installationType === 'api-server' ? 'API Server' : installationType === 'voice-server' ? 'Voice Server' : 'Both (all-in-one)'}`));
+  const typeLabel = installationType === 'api-server'
+    ? 'API server'
+    : installationType === 'voice-server'
+      ? 'Voice server'
+      : 'Both (all-in-one)';
+  console.log(field('Installation type', typeLabel));
   console.log();
 
   // Show type-appropriate status
@@ -46,7 +50,7 @@ export async function statusCommand() {
  * @returns {Promise<void>}
  */
 async function showApiServerStatus(config, isPiSplit) {
-  console.log(chalk.bold('Claude API Server:'));
+  console.log(label('Claude API server:'));
 
   if (isPiSplit) {
     // Pi-split mode: Check remote API server
@@ -54,22 +58,22 @@ async function showApiServerStatus(config, isPiSplit) {
     const apiHealth = await checkClaudeApiServer(apiUrl);
 
     if (apiHealth.healthy) {
-      console.log(chalk.green(`  ✓ Connected to API server (${config.deployment.pi.macIp}:${config.server.claudeApiPort})`));
-      console.log(chalk.gray('    Remote API server is healthy'));
+      console.log(state(true, `Connected to API server (${config.deployment.pi.macIp}:${config.server.claudeApiPort})`));
+      console.log(bullet('Remote API server is healthy', '    '));
     } else {
-      console.log(chalk.red(`  ✗ Cannot reach API server`));
-      console.log(chalk.gray(`    Tried: ${apiUrl}`));
-      console.log(chalk.gray('    Run "claude-phone api-server" on your API server'));
+      console.log(state(false, 'Cannot reach API server'));
+      console.log(field('Tried', apiUrl, '    '));
+      console.log(hint('Run "claude-phone api-server" on your API server', '    '));
     }
   } else {
     // Standard mode: Check local server
     const serverRunning = await isServerRunning();
     if (serverRunning) {
       const pid = getServerPid();
-      console.log(chalk.green(`  ✓ Running (PID: ${pid})`));
-      console.log(chalk.gray(`    Port: ${config.server.claudeApiPort}`));
+      console.log(state(true, `Running (PID: ${pid})`));
+      console.log(field('Port', config.server.claudeApiPort, '    '));
     } else {
-      console.log(chalk.red('  ✗ Not running'));
+      console.log(state(false, 'Not running'));
     }
   }
   console.log();
@@ -84,56 +88,63 @@ async function showApiServerStatus(config, isPiSplit) {
  */
 async function showVoiceServerStatus(config, isPiSplit, installationType) {
   // Docker Containers
-  console.log(chalk.bold('Docker Containers:'));
+  console.log(label('Docker containers:'));
   const containers = await getContainerStatus();
 
   if (containers.length === 0) {
-    console.log(chalk.red('  ✗ No containers running'));
+    console.log(state(false, 'No containers running'));
   } else {
     for (const container of containers) {
       const isRunning = container.status.toLowerCase().includes('up') ||
                         container.status.toLowerCase().includes('running');
-      const icon = isRunning ? '✓' : '✗';
-      const color = isRunning ? chalk.green : chalk.red;
-      console.log(color(`  ${icon} ${container.name}: ${container.status}`));
+      console.log(state(isRunning, `${container.name}: ${container.status}`));
     }
   }
   console.log();
 
   // Devices
-  console.log(chalk.bold('Configured Devices:'));
+  console.log(label('Configured devices:'));
   if (config.devices && config.devices.length > 0) {
     for (const device of config.devices) {
-      console.log(chalk.gray(`  • ${device.name} (extension ${device.extension})`));
+      console.log(bullet(`${device.name} (extension ${device.extension})`));
     }
   } else {
-    console.log(chalk.gray('  (none configured)'));
+    console.log(muted('  (none configured)'));
   }
   console.log();
 
   // Network
-  console.log(chalk.bold('Network:'));
+  console.log(label('Network:'));
   if (isPiSplit) {
-    console.log(chalk.gray(`  Deployment Mode: Pi Split`));
-    console.log(chalk.gray(`  Pi IP: ${config.server.externalIp}`));
-    console.log(chalk.gray(`  API Server IP: ${config.deployment.pi.macIp}`));
-    console.log(chalk.gray(`  Drachtio Port: ${config.deployment.pi.drachtioPort}`));
+    console.log(field('Deployment mode', 'Pi split'));
+    console.log(field('Pi IP', config.server.externalIp));
+    console.log(field('API server IP', config.deployment.pi.macIp));
+    console.log(field('Drachtio port', config.deployment.pi.drachtioPort));
     if (config.deployment.pi.has3cxSbc) {
-      console.log(chalk.yellow('  3CX SBC detected (using port 5070)'));
+      console.log(warnLine('3CX SBC detected (using port 5070)'));
     }
   } else if (installationType === 'voice-server') {
-    console.log(chalk.gray(`  Deployment Mode: Voice Server`));
-    console.log(chalk.gray(`  Server IP: ${config.server.externalIp}`));
+    console.log(field('Deployment mode', 'Voice server'));
+    console.log(field('Server IP', config.server.externalIp));
     if (config.deployment.apiServerIp) {
-      console.log(chalk.gray(`  API Server IP: ${config.deployment.apiServerIp}`));
+      console.log(field('API server IP', config.deployment.apiServerIp));
     }
   } else {
-    console.log(chalk.gray(`  Deployment Mode: Both (all-in-one)`));
-    console.log(chalk.gray(`  External IP: ${config.server.externalIp}`));
+    console.log(field('Deployment mode', 'Both (all-in-one)'));
+    console.log(field('External IP', config.server.externalIp));
   }
 
   if (config.sip) {
-    console.log(chalk.gray(`  SIP Domain: ${config.sip.domain}`));
-    console.log(chalk.gray(`  SIP Registrar: ${config.sip.registrar}`));
+    console.log(field('SIP domain', config.sip.domain));
+    console.log(field('SIP registrar', config.sip.registrar));
   }
+}
+
+/**
+ * Indented warning line for status details.
+ * @param {string} text - Warning text
+ * @returns {string}
+ */
+function warnLine(text) {
+  return `  ${warn(text)}`;
 }

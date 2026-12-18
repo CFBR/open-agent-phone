@@ -1,9 +1,8 @@
-import chalk from 'chalk';
 import inquirer from 'inquirer';
-import ora from 'ora';
 import { execSync } from 'child_process';
 import fs from 'fs';
 import { runWithLogging } from '../utils/execute.js';
+import { title, muted, ok, fail, warn, hint, accent, spinner } from '../../theme.js';
 
 /**
  * Install or launch Docker Desktop on macOS
@@ -11,7 +10,7 @@ import { runWithLogging } from '../utils/execute.js';
  * @returns {Promise<{success: boolean, cancelled?: boolean}>}
  */
 export async function installDockerDesktop(_platform) {
-  console.log(chalk.bold.cyan('\n📦 Docker Desktop\n'));
+  console.log(title('Docker Desktop'));
 
   // Check if Docker Desktop is installed
   const installed = isDockerDesktopInstalled();
@@ -38,7 +37,7 @@ function isDockerDesktopInstalled() {
  * @returns {Promise<{success: boolean, cancelled?: boolean}>}
  */
 async function launchDockerDesktop() {
-  console.log(chalk.yellow('Docker Desktop is installed but not running.\n'));
+  console.log(warn('Docker Desktop is installed but not running.') + '\n');
 
   const { launch } = await inquirer.prompt([
     {
@@ -50,19 +49,19 @@ async function launchDockerDesktop() {
   ]);
 
   if (!launch) {
-    console.log(chalk.gray('\nPlease launch Docker Desktop manually and run "claude-phone setup" again.\n'));
+    console.log(`\n${hint('Launch Docker Desktop manually and run "claude-phone setup" again')}\n`);
     return { success: false, cancelled: true };
   }
 
   // Launch Docker Desktop
   try {
-    console.log(chalk.cyan('\nLaunching Docker Desktop...'));
+    console.log(`\n${muted('Launching Docker Desktop...')}`);
     execSync('open -a Docker', { stdio: 'pipe' });
 
     // Wait for Docker daemon to start
     return await waitForDockerDaemon();
   } catch (error) {
-    console.error(chalk.red(`\n❌ Failed to launch Docker Desktop: ${error.message}`));
+    console.error(`\n${fail(`Failed to launch Docker Desktop: ${error.message}`)}`);
     return { success: false };
   }
 }
@@ -72,7 +71,7 @@ async function launchDockerDesktop() {
  * @returns {Promise<{success: boolean, cancelled?: boolean}>}
  */
 async function installDockerDesktopNew() {
-  console.log(chalk.yellow('Docker Desktop is not installed.\n'));
+  console.log(warn('Docker Desktop is not installed.') + '\n');
 
   // Check if Homebrew is available
   const hasHomebrew = checkHomebrew();
@@ -113,17 +112,17 @@ async function installDockerDesktopNew() {
  */
 async function installViaHomebrew() {
   try {
-    console.log(chalk.cyan('\nInstalling Docker Desktop via Homebrew...'));
-    console.log(chalk.gray('This may take several minutes...\n'));
+    console.log(`\n${muted('Installing Docker Desktop via Homebrew...')}`);
+    console.log(muted('This may take several minutes...') + '\n');
 
     const result = await runWithLogging('brew install --cask docker');
 
     if (!result.success) {
-      console.error(chalk.red('\n❌ Homebrew installation failed'));
+      console.error(`\n${fail('Homebrew installation failed')}`);
       return { success: false };
     }
 
-    console.log(chalk.green('\n✓ Docker Desktop installed'));
+    console.log(`\n${ok('Docker Desktop installed')}`);
 
     // Launch Docker Desktop
     const { launch } = await inquirer.prompt([
@@ -136,7 +135,7 @@ async function installViaHomebrew() {
     ]);
 
     if (!launch) {
-      console.log(chalk.gray('\nPlease launch Docker Desktop manually and run "claude-phone setup" again.\n'));
+      console.log(`\n${hint('Launch Docker Desktop manually and run "claude-phone setup" again')}\n`);
       return { success: false, cancelled: true };
     }
 
@@ -144,7 +143,7 @@ async function installViaHomebrew() {
 
     return await waitForDockerDaemon();
   } catch (error) {
-    console.error(chalk.red(`\n❌ Installation failed: ${error.message}`));
+    console.error(`\n${fail(`Installation failed: ${error.message}`)}`);
     return { success: false };
   }
 }
@@ -154,11 +153,12 @@ async function installViaHomebrew() {
  * @returns {Promise<{success: boolean, cancelled?: boolean}>}
  */
 async function installManually() {
-  console.log(chalk.cyan('\n📥 Manual Installation\n'));
-  console.log(chalk.gray('1. Download Docker Desktop from:'));
-  console.log(chalk.cyan('   https://www.docker.com/products/docker-desktop/\n'));
-  console.log(chalk.gray('2. Open the .dmg file and drag Docker to Applications'));
-  console.log(chalk.gray('3. Launch Docker from Applications\n'));
+  console.log(title('Manual installation'));
+  console.log('  1. Download Docker Desktop from:');
+  console.log(`     ${accent('https://www.docker.com/products/docker-desktop/')}`);
+  console.log('  2. Open the .dmg file and drag Docker to Applications.');
+  console.log('  3. Launch Docker from Applications.');
+  console.log();
 
   const { ready } = await inquirer.prompt([
     {
@@ -183,7 +183,7 @@ async function installManually() {
  * @returns {Promise<{success: boolean}>}
  */
 async function waitForDockerDaemon(timeout = 300000) {
-  const spinner = ora('Waiting for Docker daemon...').start();
+  const daemonSpinner = spinner('Waiting for Docker daemon...');
   const startTime = Date.now();
   const checkInterval = 5000; // Check every 5 seconds
 
@@ -192,22 +192,22 @@ async function waitForDockerDaemon(timeout = 300000) {
     const running = await isDockerRunning();
 
     if (running) {
-      spinner.succeed('Docker daemon ready!');
+      daemonSpinner.succeed('Docker daemon ready');
       return { success: true };
     }
 
     // Update spinner with elapsed time
     const elapsed = Math.floor((Date.now() - startTime) / 1000);
-    spinner.text = `Waiting for Docker daemon... (${elapsed}s)`;
+    daemonSpinner.text = `Waiting for Docker daemon... (${elapsed}s)`;
 
     // Wait before next check
     await sleep(checkInterval);
   }
 
   // Timeout
-  spinner.fail('Timeout waiting for Docker daemon');
-  console.log(chalk.yellow('\n⚠️  Docker Desktop is taking longer than expected to start.'));
-  console.log(chalk.gray('Please check Docker Desktop and run "claude-phone setup" again.\n'));
+  daemonSpinner.fail('Timeout waiting for Docker daemon');
+  console.log(`\n${warn('Docker Desktop is taking longer than expected to start.')}`);
+  console.log(hint('Check Docker Desktop and run "claude-phone setup" again') + '\n');
 
   return { success: false };
 }

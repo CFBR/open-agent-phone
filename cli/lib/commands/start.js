@@ -1,5 +1,3 @@
-import chalk from 'chalk';
-import ora from 'ora';
 import fs from 'fs';
 import path from 'path';
 import { loadConfig, configExists, getInstallationType } from '../config.js';
@@ -8,18 +6,19 @@ import { startServer, isServerRunning, buildApiServerEnv } from '../process-mana
 import { isClaudeInstalled, isOpenCodeInstalled, sleep } from '../utils.js';
 import { checkClaudeApiServer } from '../network.js';
 import { runPrereqChecks } from '../prereqs.js';
+import { title, label, warn, muted, ok, fail, field, hint, accent, bullet, spinner } from '../theme.js';
 
 /**
  * Start command - Launch all services
  * @returns {Promise<void>}
  */
 export async function startCommand() {
-  console.log(chalk.bold.cyan('\n🚀 Starting Claude Phone\n'));
+  console.log(title('Starting Claude Phone'));
 
   // Check if configured
   if (!configExists()) {
-    console.log(chalk.red('✗ Configuration not found'));
-    console.log(chalk.gray('  Run "claude-phone setup" first\n'));
+    console.log(fail('Configuration not found'));
+    console.log(hint('Run "claude-phone setup" first') + '\n');
     process.exit(1);
   }
 
@@ -27,18 +26,25 @@ export async function startCommand() {
   const config = await loadConfig();
   const installationType = getInstallationType(config);
   const isPiMode = config.deployment?.mode === 'pi-split';
+  const typeLabel = installationType === 'api-server'
+    ? 'API server'
+    : installationType === 'voice-server'
+      ? 'Voice server'
+      : 'Both (all-in-one)';
 
-  console.log(chalk.gray(`Installation type: ${installationType}\n`));
+  console.log(field('Installation type', typeLabel));
+  console.log();
 
   // Run prerequisite checks for this installation type
   const prereqResult = await runPrereqChecks({ type: installationType });
   if (!prereqResult.success) {
-    console.log(chalk.red('\n❌ Prerequisites not met. Please run "claude-phone setup" to fix.\n'));
+    console.log(`\n${fail('Prerequisites not met')}`);
+    console.log(hint('Run "claude-phone setup" to fix') + '\n');
     process.exit(1);
   }
 
   if (isPiMode) {
-    console.log(chalk.cyan('🥧 Pi Split-Mode detected\n'));
+    console.log(bullet('Pi split-mode detected') + '\n');
   }
 
   // Route to type-specific start function
@@ -65,34 +71,36 @@ async function startApiServer(config) {
   // Check Claude CLI only when the Claude backend is selected.
   const aiBackend = config.api?.aiBackend || 'ollama';
   if (aiBackend === 'claude' && !(await isClaudeInstalled())) {
-    console.log(chalk.yellow('⚠️  Claude CLI not found'));
-    console.log(chalk.gray('  Install from: https://claude.com/download\n'));
+    console.log(warn('Claude CLI not found'));
+    console.log(hint('Install from: https://claude.com/download') + '\n');
   } else if (aiBackend === 'opencode' && !(await isOpenCodeInstalled())) {
-    console.log(chalk.yellow('⚠️  OpenCode CLI not found'));
-    console.log(chalk.gray('  Install from: https://opencode.ai\n'));
+    console.log(warn('OpenCode CLI not found'));
+    console.log(hint('Install from: https://opencode.ai') + '\n');
   }
 
   // Verify path exists
   if (!fs.existsSync(config.paths.claudeApiServer)) {
-    console.log(chalk.red(`✗ Claude API server not found at: ${config.paths.claudeApiServer}`));
-    console.log(chalk.gray('  Update paths in configuration\n'));
+    console.log(fail(`Claude API server not found at: ${config.paths.claudeApiServer}`));
+    console.log(hint('Update paths in configuration') + '\n');
     process.exit(1);
   }
 
   // Check if dependencies are installed
   const nodeModulesPath = path.join(config.paths.claudeApiServer, 'node_modules');
   if (!fs.existsSync(nodeModulesPath)) {
-    console.log(chalk.red('✗ Dependencies not installed in claude-api-server'));
-    console.log(chalk.yellow('\nRun the following to install dependencies:'));
-    console.log(chalk.cyan(`  cd ${config.paths.claudeApiServer} && npm install\n`));
+    console.log(fail('Dependencies not installed in claude-api-server'));
+    console.log();
+    console.log(label('Install dependencies:'));
+    console.log(accent(`  cd ${config.paths.claudeApiServer} && npm install`));
+    console.log();
     process.exit(1);
   }
 
   // Start claude-api-server
-  const spinner = ora('Starting Claude API server...').start();
+  const startSpinner = spinner('Starting Claude API server...');
   try {
     if (await isServerRunning()) {
-      spinner.warn('Claude API server already running');
+      startSpinner.warn('Claude API server already running');
     } else {
       await startServer(
         config.paths.claudeApiServer,
@@ -100,18 +108,20 @@ async function startApiServer(config) {
         null,
         buildApiServerEnv(config)
       );
-      spinner.succeed(`Claude API server started on port ${config.server.claudeApiPort}`);
+      startSpinner.succeed(`Claude API server started on port ${config.server.claudeApiPort}`);
     }
   } catch (error) {
-    spinner.fail(`Failed to start server: ${error.message}`);
+    startSpinner.fail(`Failed to start server: ${error.message}`);
     throw error;
   }
 
   // Success
-  console.log(chalk.bold.green('\n✓ API server running!\n'));
-  console.log(chalk.gray('Service:'));
-  console.log(chalk.gray(`  • Claude API server: http://localhost:${config.server.claudeApiPort}\n`));
-  console.log(chalk.gray('Voice servers can connect to this API server.\n'));
+  console.log(`\n${ok('API server running')}\n`);
+  console.log(label('Service:'));
+  console.log(bullet(`Claude API server: ${accent(`http://localhost:${config.server.claudeApiPort}`)}`));
+  console.log();
+  console.log(muted('Voice servers can connect to this API server.'));
+  console.log();
 }
 
 /**
@@ -123,8 +133,8 @@ async function startApiServer(config) {
 async function startVoiceServer(config, isPiMode) {
   // Verify voice-app path exists
   if (!fs.existsSync(config.paths.voiceApp)) {
-    console.log(chalk.red(`✗ Voice app not found at: ${config.paths.voiceApp}`));
-    console.log(chalk.gray('  Update paths in configuration\n'));
+    console.log(fail(`Voice app not found at: ${config.paths.voiceApp}`));
+    console.log(hint('Update paths in configuration') + '\n');
     process.exit(1);
   }
 
@@ -132,28 +142,28 @@ async function startVoiceServer(config, isPiMode) {
   const apiServerIp = isPiMode ? config.deployment.pi.macIp : config.deployment.apiServerIp;
   if (apiServerIp) {
     const apiServerUrl = `http://${apiServerIp}:${config.server.claudeApiPort}`;
-    const apiSpinner = ora(`Checking API server at ${apiServerUrl}...`).start();
+    const apiSpinner = spinner(`Checking API server at ${apiServerUrl}...`);
     const apiHealth = await checkClaudeApiServer(apiServerUrl);
     if (apiHealth.healthy) {
       apiSpinner.succeed(`API server is healthy at ${apiServerUrl}`);
     } else {
       apiSpinner.warn(`API server not responding at ${apiServerUrl}`);
-      console.log(chalk.yellow('  ⚠️  Make sure "claude-phone api-server" is running on your API server\n'));
+      console.log(hint('Make sure "claude-phone api-server" is running on your API server') + '\n');
     }
   }
 
   // Check Docker
-  const spinner = ora('Checking Docker...').start();
+  const startSpinner = spinner('Checking Docker...');
   const dockerStatus = await checkDocker();
 
   if (!dockerStatus.installed || !dockerStatus.running) {
-    spinner.fail(dockerStatus.error);
+    startSpinner.fail(dockerStatus.error);
     process.exit(1);
   }
-  spinner.succeed('Docker is ready');
+  startSpinner.succeed('Docker is ready');
 
   // Generate Docker config
-  spinner.start('Generating Docker configuration...');
+  startSpinner.start('Generating Docker configuration...');
   try {
     await writeDockerConfig(config);
 
@@ -165,50 +175,53 @@ async function startVoiceServer(config, isPiMode) {
     }
     await fs.promises.writeFile(devicesPath, JSON.stringify(devicesConfig, null, 2), { mode: 0o644 });
 
-    spinner.succeed('Docker configuration generated');
+    startSpinner.succeed('Docker configuration generated');
   } catch (error) {
-    spinner.fail(`Failed to generate config: ${error.message}`);
+    startSpinner.fail(`Failed to generate config: ${error.message}`);
     throw error;
   }
 
   // Start Docker containers
-  spinner.start('Starting Docker containers...');
+  startSpinner.start('Starting Docker containers...');
   try {
     await startContainers();
-    spinner.succeed('Docker containers started');
+    startSpinner.succeed('Docker containers started');
   } catch (error) {
-    spinner.fail(`Failed to start containers: ${error.message}`);
+    startSpinner.fail(`Failed to start containers: ${error.message}`);
 
     if (error.message.includes('port') || error.message.includes('address already in use')) {
-      console.log(chalk.yellow('\n⚠️  Port conflict detected\n'));
-      console.log(chalk.gray('Possible causes:'));
-      console.log(chalk.gray('  • 3CX SBC is running on the configured port'));
-      console.log(chalk.gray('  • Another service is using the port'));
-      console.log(chalk.gray('\nSuggested fixes:'));
-      console.log(chalk.gray('  1. If 3CX SBC is on port 5060, run "claude-phone setup" again'));
-      console.log(chalk.gray('  2. Check running containers: docker ps'));
-      console.log(chalk.gray('  3. Stop conflicting services: docker compose down\n'));
+      console.log(`\n${warn('Port conflict detected')}\n`);
+      console.log(label('Possible causes:'));
+      console.log(bullet('3CX SBC is running on the configured port'));
+      console.log(bullet('Another service is using the port'));
+      console.log();
+      console.log(label('Suggested fixes:'));
+      console.log(`  1. If 3CX SBC is on port 5060, run ${accent('claude-phone setup')} again`);
+      console.log(`  2. Check running containers: ${accent('docker ps')}`);
+      console.log(`  3. Stop conflicting services: ${accent('docker compose down')}`);
+      console.log();
     }
 
     throw error;
   }
 
   // Wait a bit for containers to initialize
-  spinner.start('Waiting for containers to initialize...');
+  startSpinner.start('Waiting for containers to initialize...');
   await sleep(3000);
-  spinner.succeed('Containers initialized');
+  startSpinner.succeed('Containers initialized');
 
   // Success
-  console.log(chalk.bold.green('\n✓ Voice server running!\n'));
-  console.log(chalk.gray('Services:'));
-  console.log(chalk.gray(`  • Docker containers: drachtio, freeswitch, voice-app`));
+  console.log(`\n${ok('Voice server running')}\n`);
+  console.log(label('Services:'));
+  console.log(bullet('Docker containers: drachtio, freeswitch, voice-app'));
   if (apiServerIp) {
-    console.log(chalk.gray(`  • API server: http://${apiServerIp}:${config.server.claudeApiPort}`));
+    console.log(bullet(`API server: ${accent(`http://${apiServerIp}:${config.server.claudeApiPort}`)}`));
   }
-  console.log(chalk.gray(`  • Voice app API: http://localhost:${config.server.httpPort}\n`));
-  console.log(chalk.gray('Ready to receive calls on:'));
+  console.log(bullet(`Voice app API: ${accent(`http://localhost:${config.server.httpPort}`)}`));
+  console.log();
+  console.log(muted('Ready to receive calls on:'));
   for (const device of config.devices) {
-    console.log(chalk.gray(`  • ${device.name}: extension ${device.extension}`));
+    console.log(bullet(`${device.name}: extension ${device.extension}`));
   }
   console.log();
 }
@@ -222,15 +235,15 @@ async function startVoiceServer(config, isPiMode) {
 async function startBoth(config, isPiMode) {
   // Verify voice-app path exists
   if (!fs.existsSync(config.paths.voiceApp)) {
-    console.log(chalk.red(`✗ Voice app not found at: ${config.paths.voiceApp}`));
-    console.log(chalk.gray('  Update paths in configuration\n'));
+    console.log(fail(`Voice app not found at: ${config.paths.voiceApp}`));
+    console.log(hint('Update paths in configuration') + '\n');
     process.exit(1);
   }
 
   // Only check claude-api-server path in standard mode (not Pi mode)
   if (!isPiMode && !fs.existsSync(config.paths.claudeApiServer)) {
-    console.log(chalk.red(`✗ Claude API server not found at: ${config.paths.claudeApiServer}`));
-    console.log(chalk.gray('  Update paths in configuration\n'));
+    console.log(fail(`Claude API server not found at: ${config.paths.claudeApiServer}`));
+    console.log(hint('Update paths in configuration') + '\n');
     process.exit(1);
   }
 
@@ -238,9 +251,11 @@ async function startBoth(config, isPiMode) {
   if (!isPiMode) {
     const nodeModulesPath = path.join(config.paths.claudeApiServer, 'node_modules');
     if (!fs.existsSync(nodeModulesPath)) {
-      console.log(chalk.red('✗ Dependencies not installed in claude-api-server'));
-      console.log(chalk.yellow('\nRun the following to install dependencies:'));
-      console.log(chalk.cyan(`  cd ${config.paths.claudeApiServer} && npm install\n`));
+      console.log(fail('Dependencies not installed in claude-api-server'));
+      console.log();
+      console.log(label('Install dependencies:'));
+      console.log(accent(`  cd ${config.paths.claudeApiServer} && npm install`));
+      console.log();
       process.exit(1);
     }
   }
@@ -248,38 +263,38 @@ async function startBoth(config, isPiMode) {
   // Check Claude CLI only in standard mode and when the Claude backend is selected.
   const aiBackend = config.api?.aiBackend || 'ollama';
   if (!isPiMode && aiBackend === 'claude' && !(await isClaudeInstalled())) {
-    console.log(chalk.yellow('⚠️  Claude CLI not found'));
-    console.log(chalk.gray('  Install from: https://claude.com/download\n'));
+    console.log(warn('Claude CLI not found'));
+    console.log(hint('Install from: https://claude.com/download') + '\n');
   } else if (!isPiMode && aiBackend === 'opencode' && !(await isOpenCodeInstalled())) {
-    console.log(chalk.yellow('⚠️  OpenCode CLI not found'));
-    console.log(chalk.gray('  Install from: https://opencode.ai\n'));
+    console.log(warn('OpenCode CLI not found'));
+    console.log(hint('Install from: https://opencode.ai') + '\n');
   }
 
   // In Pi mode, verify API server is reachable
   if (isPiMode) {
     const apiServerUrl = `http://${config.deployment.pi.macIp}:${config.server.claudeApiPort}`;
-    const apiSpinner = ora(`Checking API server at ${apiServerUrl}...`).start();
+    const apiSpinner = spinner(`Checking API server at ${apiServerUrl}...`);
     const apiHealth = await checkClaudeApiServer(apiServerUrl);
     if (apiHealth.healthy) {
       apiSpinner.succeed(`API server is healthy at ${apiServerUrl}`);
     } else {
       apiSpinner.warn(`API server not responding at ${apiServerUrl}`);
-      console.log(chalk.yellow('  ⚠️  Make sure "claude-phone api-server" is running on your API server\n'));
+      console.log(hint('Make sure "claude-phone api-server" is running on your API server') + '\n');
     }
   }
 
   // Check Docker
-  const spinner = ora('Checking Docker...').start();
+  const startSpinner = spinner('Checking Docker...');
   const dockerStatus = await checkDocker();
 
   if (!dockerStatus.installed || !dockerStatus.running) {
-    spinner.fail(dockerStatus.error);
+    startSpinner.fail(dockerStatus.error);
     process.exit(1);
   }
-  spinner.succeed('Docker is ready');
+  startSpinner.succeed('Docker is ready');
 
   // Generate Docker config
-  spinner.start('Generating Docker configuration...');
+  startSpinner.start('Generating Docker configuration...');
   try {
     await writeDockerConfig(config);
 
@@ -291,46 +306,48 @@ async function startBoth(config, isPiMode) {
     }
     await fs.promises.writeFile(devicesPath, JSON.stringify(devicesConfig, null, 2), { mode: 0o644 });
 
-    spinner.succeed('Docker configuration generated');
+    startSpinner.succeed('Docker configuration generated');
   } catch (error) {
-    spinner.fail(`Failed to generate config: ${error.message}`);
+    startSpinner.fail(`Failed to generate config: ${error.message}`);
     throw error;
   }
 
   // Start Docker containers
-  spinner.start('Starting Docker containers...');
+  startSpinner.start('Starting Docker containers...');
   try {
     await startContainers();
-    spinner.succeed('Docker containers started');
+    startSpinner.succeed('Docker containers started');
   } catch (error) {
-    spinner.fail(`Failed to start containers: ${error.message}`);
+    startSpinner.fail(`Failed to start containers: ${error.message}`);
 
     // AC25: Detect drachtio port conflict
     if (error.message.includes('port') || error.message.includes('address already in use')) {
-      console.log(chalk.yellow('\n⚠️  Port conflict detected\n'));
-      console.log(chalk.gray('Possible causes:'));
-      console.log(chalk.gray('  • 3CX SBC is running on the configured port'));
-      console.log(chalk.gray('  • Another service is using the port'));
-      console.log(chalk.gray('\nSuggested fixes:'));
-      console.log(chalk.gray('  1. If 3CX SBC is on port 5060, run "claude-phone setup" again'));
-      console.log(chalk.gray('  2. Check running containers: docker ps'));
-      console.log(chalk.gray('  3. Stop conflicting services: docker compose down\n'));
+      console.log(`\n${warn('Port conflict detected')}\n`);
+      console.log(label('Possible causes:'));
+      console.log(bullet('3CX SBC is running on the configured port'));
+      console.log(bullet('Another service is using the port'));
+      console.log();
+      console.log(label('Suggested fixes:'));
+      console.log(`  1. If 3CX SBC is on port 5060, run ${accent('claude-phone setup')} again`);
+      console.log(`  2. Check running containers: ${accent('docker ps')}`);
+      console.log(`  3. Stop conflicting services: ${accent('docker compose down')}`);
+      console.log();
     }
 
     throw error;
   }
 
   // Wait a bit for containers to initialize
-  spinner.start('Waiting for containers to initialize...');
+  startSpinner.start('Waiting for containers to initialize...');
   await sleep(3000);
-  spinner.succeed('Containers initialized');
+  startSpinner.succeed('Containers initialized');
 
   // Start claude-api-server (only in standard mode - Pi mode uses remote API server)
   if (!isPiMode) {
-    spinner.start('Starting Claude API server...');
+    startSpinner.start('Starting Claude API server...');
     try {
       if (await isServerRunning()) {
-        spinner.warn('Claude API server already running');
+        startSpinner.warn('Claude API server already running');
       } else {
         await startServer(
           config.paths.claudeApiServer,
@@ -338,27 +355,28 @@ async function startBoth(config, isPiMode) {
           null,
           buildApiServerEnv(config)
         );
-        spinner.succeed(`Claude API server started on port ${config.server.claudeApiPort}`);
+        startSpinner.succeed(`Claude API server started on port ${config.server.claudeApiPort}`);
       }
     } catch (error) {
-      spinner.fail(`Failed to start server: ${error.message}`);
+      startSpinner.fail(`Failed to start server: ${error.message}`);
       throw error;
     }
   }
 
   // Success
-  console.log(chalk.bold.green('\n✓ All services running!\n'));
-  console.log(chalk.gray('Services:'));
-  console.log(chalk.gray(`  • Docker containers: drachtio, freeswitch, voice-app`));
+  console.log(`\n${ok('All services running')}\n`);
+  console.log(label('Services:'));
+  console.log(bullet('Docker containers: drachtio, freeswitch, voice-app'));
   if (isPiMode) {
-    console.log(chalk.gray(`  • API server: http://${config.deployment.pi.macIp}:${config.server.claudeApiPort}`));
+    console.log(bullet(`API server: ${accent(`http://${config.deployment.pi.macIp}:${config.server.claudeApiPort}`)}`));
   } else {
-    console.log(chalk.gray(`  • Claude API server: http://localhost:${config.server.claudeApiPort}`));
+    console.log(bullet(`Claude API server: ${accent(`http://localhost:${config.server.claudeApiPort}`)}`));
   }
-  console.log(chalk.gray(`  • Voice app API: http://localhost:${config.server.httpPort}\n`));
-  console.log(chalk.gray('Ready to receive calls on:'));
+  console.log(bullet(`Voice app API: ${accent(`http://localhost:${config.server.httpPort}`)}`));
+  console.log();
+  console.log(muted('Ready to receive calls on:'));
   for (const device of config.devices) {
-    console.log(chalk.gray(`  • ${device.name}: extension ${device.extension}`));
+    console.log(bullet(`${device.name}: extension ${device.extension}`));
   }
   console.log();
 }

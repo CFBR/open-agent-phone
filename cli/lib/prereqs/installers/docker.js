@@ -1,8 +1,8 @@
-import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { execSync } from 'child_process';
 import { withSudo } from '../utils/sudo.js';
 import { checkDocker } from '../checks/docker.js';
+import { title, muted, ok, fail, warn, hint, accent } from '../../theme.js';
 
 /**
  * Install Docker on Linux
@@ -10,7 +10,7 @@ import { checkDocker } from '../checks/docker.js';
  * @returns {Promise<{success: boolean, cancelled?: boolean}>}
  */
 export async function installDocker(platform) {
-  console.log(chalk.bold.cyan('\n📦 Docker Installation\n'));
+  console.log(title('Docker installation'));
 
   // Confirm installation
   const { confirmed } = await inquirer.prompt([
@@ -42,7 +42,7 @@ export async function installDocker(platform) {
       result = await installDockerPacman();
       break;
     default:
-      console.error(chalk.red(`\n❌ Unsupported package manager: ${platform.packageManager}`));
+      console.error(`\n${fail(`Unsupported package manager: ${platform.packageManager}`)}`);
       showDockerManualInstructions(platform);
       return { success: false };
   }
@@ -58,15 +58,15 @@ export async function installDocker(platform) {
   await startDockerDaemon();
 
   // Verify installation
-  console.log(chalk.cyan('\n✓ Verifying Docker installation...'));
+  console.log(`\n${muted('Verifying Docker installation...')}`);
   const check = await checkDocker(platform);
 
   if (check.passed) {
-    console.log(chalk.green(`✓ Docker v${check.version} installed successfully\n`));
-    console.log(chalk.yellow('⚠️  You may need to log out and back in for group changes to take effect.'));
+    console.log(`${ok(`Docker v${check.version} installed successfully`)}\n`);
+    console.log(warn('You may need to log out and back in for group changes to take effect.'));
     return { success: true };
   } else {
-    console.error(chalk.red('\n❌ Docker installation verification failed'));
+    console.error(`\n${fail('Docker installation verification failed')}`);
     return { success: false };
   }
 }
@@ -76,7 +76,7 @@ export async function installDocker(platform) {
  * @returns {Promise<{success: boolean}>}
  */
 async function installDockerApt() {
-  console.log(chalk.cyan('\nInstalling Docker via apt...'));
+  console.log(`\n${muted('Installing Docker via apt...')}`);
 
   const commands = [
     // Install prerequisites
@@ -105,7 +105,7 @@ async function installDockerApt() {
  * @returns {Promise<{success: boolean}>}
  */
 async function installDockerDnf(packageManager) {
-  console.log(chalk.cyan(`\nInstalling Docker via ${packageManager}...`));
+  console.log(`\n${muted(`Installing Docker via ${packageManager}...`)}`);
 
   const commands = [
     // Install prerequisites
@@ -126,7 +126,7 @@ async function installDockerDnf(packageManager) {
  * @returns {Promise<{success: boolean}>}
  */
 async function installDockerPacman() {
-  console.log(chalk.cyan('\nInstalling Docker via pacman...'));
+  console.log(`\n${muted('Installing Docker via pacman...')}`);
 
   const commands = [
     'pacman -Sy --noconfirm docker docker-compose'
@@ -143,7 +143,7 @@ async function addUserToDockerGroup() {
   try {
     const username = execSync('whoami', { encoding: 'utf-8' }).trim();
 
-    console.log(chalk.cyan(`\nAdding user '${username}' to docker group...`));
+    console.log(`\n${muted(`Adding user '${username}' to docker group...`)}`);
 
     const commands = [
       'groupadd -f docker',
@@ -152,8 +152,9 @@ async function addUserToDockerGroup() {
 
     await withSudo(commands, { skipConfirm: true });
   } catch (error) {
-    console.log(chalk.yellow('⚠️  Could not add user to docker group'));
-    console.log(chalk.gray('You may need to run: sudo usermod -aG docker $USER'));
+    console.log(warn('Could not add user to docker group'));
+    console.log(hint('Run: sudo usermod -aG docker $USER'));
+    console.log();
   }
 }
 
@@ -163,7 +164,7 @@ async function addUserToDockerGroup() {
  */
 async function startDockerDaemon() {
   try {
-    console.log(chalk.cyan('\nStarting Docker daemon...'));
+    console.log(`\n${muted('Starting Docker daemon...')}`);
 
     // Try systemctl first
     try {
@@ -181,10 +182,11 @@ async function startDockerDaemon() {
       await withSudo(commands, { skipConfirm: true });
     }
 
-    console.log(chalk.green('✓ Docker daemon started'));
+    console.log(ok('Docker daemon started'));
   } catch (error) {
-    console.log(chalk.yellow('⚠️  Could not start Docker daemon automatically'));
-    console.log(chalk.gray('Try running: sudo systemctl start docker'));
+    console.log(warn('Could not start Docker daemon automatically'));
+    console.log(hint('Try running: sudo systemctl start docker'));
+    console.log();
   }
 }
 
@@ -194,36 +196,41 @@ async function startDockerDaemon() {
  * @returns {void}
  */
 function showDockerManualInstructions(platform) {
-  console.log(chalk.yellow('\n📋 Manual Docker Installation\n'));
+  console.log(title('Manual Docker installation'));
 
   switch (platform.packageManager) {
     case 'apt':
-      console.log(chalk.gray('For Ubuntu/Debian:\n'));
-      console.log(chalk.cyan('  # Add Docker repository'));
-      console.log(chalk.cyan('  curl -fsSL https://get.docker.com -o get-docker.sh'));
-      console.log(chalk.cyan('  sudo sh get-docker.sh\n'));
-      console.log(chalk.cyan('  # Add user to docker group'));
-      console.log(chalk.cyan('  sudo usermod -aG docker $USER\n'));
+      console.log(muted('For Ubuntu/Debian:'));
+      console.log(muted('  # Add Docker repository'));
+      console.log(accent('  curl -fsSL https://get.docker.com -o get-docker.sh'));
+      console.log(accent('  sudo sh get-docker.sh'));
+      console.log();
+      console.log(muted('  # Add user to docker group'));
+      console.log(accent('  sudo usermod -aG docker $USER'));
+      console.log();
       break;
 
     case 'dnf':
     case 'yum':
-      console.log(chalk.gray('For RHEL/Fedora:\n'));
-      console.log(chalk.cyan('  sudo dnf install docker-ce docker-ce-cli containerd.io'));
-      console.log(chalk.cyan('  sudo systemctl start docker'));
-      console.log(chalk.cyan('  sudo usermod -aG docker $USER\n'));
+      console.log(muted('For RHEL/Fedora:'));
+      console.log(accent('  sudo dnf install docker-ce docker-ce-cli containerd.io'));
+      console.log(accent('  sudo systemctl start docker'));
+      console.log(accent('  sudo usermod -aG docker $USER'));
+      console.log();
       break;
 
     case 'pacman':
-      console.log(chalk.gray('For Arch Linux:\n'));
-      console.log(chalk.cyan('  sudo pacman -Sy docker docker-compose'));
-      console.log(chalk.cyan('  sudo systemctl start docker'));
-      console.log(chalk.cyan('  sudo usermod -aG docker $USER\n'));
+      console.log(muted('For Arch Linux:'));
+      console.log(accent('  sudo pacman -Sy docker docker-compose'));
+      console.log(accent('  sudo systemctl start docker'));
+      console.log(accent('  sudo usermod -aG docker $USER'));
+      console.log();
       break;
 
     default:
-      console.log(chalk.gray('See: https://docs.docker.com/engine/install/\n'));
+      console.log(muted('See:') + ' ' + accent('https://docs.docker.com/engine/install/'));
+      console.log();
   }
 
-  console.log(chalk.gray('After installation, log out and back in, then run "claude-phone setup" again.\n'));
+  console.log(muted('After installation, log out and back in, then run "claude-phone setup" again.') + '\n');
 }

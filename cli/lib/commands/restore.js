@@ -1,9 +1,8 @@
 import fs from 'fs';
 import path from 'path';
-import chalk from 'chalk';
-import ora from 'ora';
 import inquirer from 'inquirer';
 import { getConfigPath, getConfigDir } from '../config.js';
+import { title, label, warn, muted, ok, field, hint, spinner } from '../theme.js';
 
 /**
  * Get the backups directory path
@@ -71,14 +70,14 @@ function formatDate(date) {
  * @returns {Promise<void>}
  */
 export async function restoreCommand() {
-  console.log(chalk.bold.cyan('\n🔄 Restore Configuration\n'));
+  console.log(title('Restore configuration'));
 
   const backupsDir = getBackupsDir();
 
   // Check if backups directory exists
   if (!fs.existsSync(backupsDir)) {
-    console.log(chalk.yellow('⚠️  No backups directory found.'));
-    console.log(chalk.gray('Create a backup first with: claude-phone backup\n'));
+    console.log(warn('No backups directory found'));
+    console.log(hint('Create a backup first with "claude-phone backup"') + '\n');
     return;
   }
 
@@ -87,8 +86,8 @@ export async function restoreCommand() {
   const backups = files.filter(f => f.startsWith('config.') && f.endsWith('.json'));
 
   if (backups.length === 0) {
-    console.log(chalk.yellow('⚠️  No backups found.'));
-    console.log(chalk.gray('Create a backup first with: claude-phone backup\n'));
+    console.log(warn('No backups found'));
+    console.log(hint('Create a backup first with "claude-phone backup"') + '\n');
     return;
   }
 
@@ -126,10 +125,12 @@ export async function restoreCommand() {
   const backupPath = path.join(backupsDir, selectedBackup);
 
   // Show what will be restored
-  console.log(chalk.bold('\n📋 Restore details:'));
   const stats = await fs.promises.stat(backupPath);
-  console.log(chalk.gray(`  Source: ${selectedBackup}`));
-  console.log(chalk.gray(`  Size: ${formatSize(stats.size)}`));
+  console.log();
+  console.log(label('Restore details:'));
+  console.log(field('Source', selectedBackup));
+  console.log(field('Size', formatSize(stats.size)));
+  console.log();
 
   // Confirm restoration
   const { confirmed } = await inquirer.prompt([
@@ -142,11 +143,11 @@ export async function restoreCommand() {
   ]);
 
   if (!confirmed) {
-    console.log(chalk.gray('\nRestore cancelled.\n'));
+    console.log(`\n${muted('Restore cancelled.')}\n`);
     return;
   }
 
-  const spinner = ora('Restoring configuration...').start();
+  const restoreSpinner = spinner('Restoring configuration...');
 
   try {
     const configPath = getConfigPath();
@@ -155,18 +156,18 @@ export async function restoreCommand() {
     if (fs.existsSync(configPath)) {
       const safetyBackup = configPath + '.pre-restore';
       await fs.promises.copyFile(configPath, safetyBackup);
-      spinner.text = 'Current config backed up, restoring...';
+      restoreSpinner.text = 'Current config backed up, restoring...';
     }
 
     // Restore selected backup
     await fs.promises.copyFile(backupPath, configPath);
 
-    spinner.succeed('Configuration restored');
+    restoreSpinner.succeed('Configuration restored');
 
-    console.log(chalk.bold.green('\n✓ Configuration restored successfully!\n'));
-    console.log(chalk.gray('Run "claude-phone start" to apply changes.\n'));
+    console.log(`\n${ok('Configuration restored successfully')}\n`);
+    console.log(hint('Run "claude-phone start" to apply changes') + '\n');
   } catch (error) {
-    spinner.fail(`Restore failed: ${error.message}`);
+    restoreSpinner.fail(`Restore failed: ${error.message}`);
     throw error;
   }
 }

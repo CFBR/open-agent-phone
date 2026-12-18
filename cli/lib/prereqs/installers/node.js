@@ -1,10 +1,10 @@
-import chalk from 'chalk';
 import inquirer from 'inquirer';
 import path from 'path';
 import os from 'os';
 import { downloadFile, showPreview, runWithLogging } from '../utils/execute.js';
 import { withSudo } from '../utils/sudo.js';
 import { checkNode } from '../checks/node.js';
+import { title, muted, ok, fail, warn, accent } from '../../theme.js';
 
 /**
  * Install Node.js based on platform
@@ -12,7 +12,7 @@ import { checkNode } from '../checks/node.js';
  * @returns {Promise<{success: boolean, cancelled?: boolean}>}
  */
 export async function installNode(platform) {
-  console.log(chalk.bold.cyan('\n📦 Node.js Installation\n'));
+  console.log(title('Node.js installation'));
 
   // Confirm installation
   const { confirmed } = await inquirer.prompt([
@@ -47,7 +47,7 @@ export async function installNode(platform) {
       result = await installNodeBrew();
       break;
     default:
-      console.error(chalk.red(`\n❌ Unsupported package manager: ${platform.packageManager}`));
+      console.error(`\n${fail(`Unsupported package manager: ${platform.packageManager}`)}`);
       showNodeManualInstructions(platform);
       return { success: false };
   }
@@ -57,15 +57,15 @@ export async function installNode(platform) {
   }
 
   // Verify installation
-  console.log(chalk.cyan('\n✓ Verifying Node.js installation...'));
+  console.log(`\n${muted('Verifying Node.js installation...')}`);
   const check = await checkNode(platform);
 
   if (check.passed) {
-    console.log(chalk.green(`✓ Node.js v${check.version} installed successfully\n`));
+    console.log(`${ok(`Node.js v${check.version} installed successfully`)}\n`);
     return { success: true };
   } else {
-    console.error(chalk.red('\n❌ Node.js installation verification failed'));
-    console.log(chalk.yellow('Node.js was installed but version check failed.'));
+    console.error(`\n${fail('Node.js installation verification failed')}`);
+    console.log(warn('Node.js was installed but version check failed.'));
     return { success: false };
   }
 }
@@ -80,7 +80,7 @@ async function installNodeApt() {
 
   try {
     // Download script
-    console.log(chalk.cyan('\nDownloading NodeSource setup script...'));
+    console.log(`\n${muted('Downloading NodeSource setup script...')}`);
     await downloadFile(scriptUrl, tempFile);
 
     // Show preview
@@ -119,7 +119,7 @@ async function installNodeApt() {
 
     return result;
   } catch (error) {
-    console.error(chalk.red(`\n❌ Installation failed: ${error.message}`));
+    console.error(`\n${fail(`Installation failed: ${error.message}`)}`);
     return { success: false, error: error.message };
   }
 }
@@ -135,7 +135,7 @@ async function installNodeDnf(packageManager) {
 
   try {
     // Download script
-    console.log(chalk.cyan('\nDownloading NodeSource setup script...'));
+    console.log(`\n${muted('Downloading NodeSource setup script...')}`);
     await downloadFile(scriptUrl, tempFile);
 
     // Show preview
@@ -173,7 +173,7 @@ async function installNodeDnf(packageManager) {
 
     return result;
   } catch (error) {
-    console.error(chalk.red(`\n❌ Installation failed: ${error.message}`));
+    console.error(`\n${fail(`Installation failed: ${error.message}`)}`);
     return { success: false, error: error.message };
   }
 }
@@ -185,7 +185,7 @@ async function installNodeDnf(packageManager) {
 async function installNodePacman() {
   const commands = ['pacman -Sy --noconfirm nodejs npm'];
 
-  console.log(chalk.cyan('\nInstalling Node.js via pacman...'));
+  console.log(`\n${muted('Installing Node.js via pacman...')}`);
 
   return await withSudo(commands);
 }
@@ -196,20 +196,20 @@ async function installNodePacman() {
  */
 async function installNodeBrew() {
   try {
-    console.log(chalk.cyan('\nInstalling Node.js 20 via Homebrew...'));
-    console.log(chalk.gray('This may take several minutes...\n'));
+    console.log(`\n${muted('Installing Node.js 20 via Homebrew...')}`);
+    console.log(muted('This may take several minutes...') + '\n');
 
     const result = await runWithLogging('brew install node@20');
 
     if (result.success) {
       // Link node@20
-      console.log(chalk.cyan('\nLinking Node.js 20...'));
+      console.log(`\n${muted('Linking Node.js 20...')}`);
       await runWithLogging('brew link node@20');
     }
 
     return result;
   } catch (error) {
-    console.error(chalk.red(`\n❌ Installation failed: ${error.message}`));
+    console.error(`\n${fail(`Installation failed: ${error.message}`)}`);
     return { success: false, error: error.message };
   }
 }
@@ -220,35 +220,40 @@ async function installNodeBrew() {
  * @returns {void}
  */
 function showNodeManualInstructions(platform) {
-  console.log(chalk.yellow('\n📋 Manual Node.js Installation\n'));
+  console.log(title('Manual Node.js installation'));
 
   switch (platform.packageManager) {
     case 'apt':
-      console.log(chalk.gray('For Ubuntu/Debian:\n'));
-      console.log(chalk.cyan('  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -'));
-      console.log(chalk.cyan('  sudo apt-get install -y nodejs\n'));
+      console.log(muted('For Ubuntu/Debian:'));
+      console.log(accent('  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -'));
+      console.log(accent('  sudo apt-get install -y nodejs'));
+      console.log();
       break;
 
     case 'dnf':
     case 'yum':
-      console.log(chalk.gray('For RHEL/Fedora:\n'));
-      console.log(chalk.cyan('  curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -'));
-      console.log(chalk.cyan(`  sudo ${platform.packageManager} install -y nodejs\n`));
+      console.log(muted('For RHEL/Fedora:'));
+      console.log(accent('  curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -'));
+      console.log(accent(`  sudo ${platform.packageManager} install -y nodejs`));
+      console.log();
       break;
 
     case 'pacman':
-      console.log(chalk.gray('For Arch Linux:\n'));
-      console.log(chalk.cyan('  sudo pacman -Sy nodejs npm\n'));
+      console.log(muted('For Arch Linux:'));
+      console.log(accent('  sudo pacman -Sy nodejs npm'));
+      console.log();
       break;
 
     case 'brew':
-      console.log(chalk.gray('For macOS:\n'));
-      console.log(chalk.cyan('  brew install node@20\n'));
+      console.log(muted('For macOS:'));
+      console.log(accent('  brew install node@20'));
+      console.log();
       break;
 
     default:
-      console.log(chalk.gray('Download from: https://nodejs.org/\n'));
+      console.log(muted('Download from:') + ' ' + accent('https://nodejs.org/'));
+      console.log();
   }
 
-  console.log(chalk.gray('After installation, run "claude-phone setup" again.\n'));
+  console.log(muted('After installation, run "claude-phone setup" again.') + '\n');
 }
