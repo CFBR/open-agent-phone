@@ -1,6 +1,4 @@
 import inquirer from 'inquirer';
-import chalk from 'chalk';
-import ora from 'ora';
 import path from 'path';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -28,8 +26,20 @@ import { detect3cxSbc } from '../port-check.js';
 import { checkPiPrerequisites } from '../prerequisites.js';
 import { checkClaudeApiServer } from '../network.js';
 import { runPrereqChecks } from '../prereqs.js';
+import { title, label, muted, ok, fail, warn, hint, accent, bullet, spinner } from '../theme.js';
 
 const GENERIC_TTS_PROVIDERS = ['openai', 'openrouter', 'nanogpt', 'custom'];
+
+/**
+ * Format installation type for display.
+ * @param {string} type - Installation type
+ * @returns {string} Display label
+ */
+function formatInstallationType(type) {
+  if (type === 'voice-server') return 'Voice server';
+  if (type === 'api-server') return 'API server';
+  return 'Both (all-in-one)';
+}
 
 /**
  * Prompt for installation type
@@ -44,21 +54,21 @@ async function promptInstallationType(currentType = 'both') {
     default: currentType,
     choices: [
       {
-        name: 'Voice Server (Pi/Linux) - Handles calls, needs Docker',
+        name: 'Voice server (Pi/Linux) - handles calls, needs Docker',
         value: 'voice-server'
       },
       {
-        name: 'API Server - Claude Code wrapper, minimal setup',
+        name: 'API server - Claude Code wrapper, minimal setup',
         value: 'api-server'
       },
       {
-        name: 'Both (all-in-one) - Full stack on one machine',
+        name: 'Both (all-in-one) - full stack on one machine',
         value: 'both'
       }
     ]
   }]);
 
-  console.log(chalk.cyan(`\nYou selected: ${type === 'voice-server' ? 'Voice Server' : type === 'api-server' ? 'API Server' : 'Both (all-in-one)'}\n`));
+  console.log(`\n${muted('You selected:')} ${formatInstallationType(type)}\n`);
 
   return type;
 }
@@ -69,18 +79,19 @@ async function promptInstallationType(currentType = 'both') {
  * @returns {Promise<void>}
  */
 export async function setupCommand(options = {}) {
-  console.log(chalk.bold.cyan('\n🎯 Claude Phone Setup\n'));
+  console.log(title('Claude Phone setup'));
 
   // Run minimal prerequisite check first (Node.js only)
   if (!options.skipPrereqs) {
     const minimalPrereq = await runPrereqChecks({ type: 'minimal' });
 
     if (!minimalPrereq.success) {
-      console.log(chalk.red('\n❌ Prerequisites not met. Please fix the issues above and try again.\n'));
+      console.log(`\n${fail('Prerequisites not met')}`);
+      console.log(hint('Fix the issues above and try again') + '\n');
       process.exit(1);
     }
   } else {
-    console.log(chalk.yellow('⚠️  Skipping prerequisite checks (--skip-prereqs flag)\n'));
+    console.log(`${warn('Skipping prerequisite checks (--skip-prereqs flag)')}\n`);
   }
 
   // Check if config exists
@@ -88,7 +99,7 @@ export async function setupCommand(options = {}) {
   let existingConfig = null;
 
   if (hasConfig) {
-    console.log(chalk.yellow('⚠️  Configuration already exists.'));
+    console.log(warn('Configuration already exists'));
     const { shouldContinue } = await inquirer.prompt([
       {
         type: 'confirm',
@@ -99,7 +110,7 @@ export async function setupCommand(options = {}) {
     ]);
 
     if (!shouldContinue) {
-      console.log(chalk.gray('Setup cancelled.'));
+      console.log(muted('Setup cancelled'));
       return;
     }
 
@@ -107,7 +118,7 @@ export async function setupCommand(options = {}) {
   }
 
   // Prompt for installation type
-  console.log(chalk.bold.cyan('\n📦 Installation Type\n'));
+  console.log(title('Installation type'));
   const installationType = await promptInstallationType(
     existingConfig ? existingConfig.installationType : 'both'
   );
@@ -117,9 +128,10 @@ export async function setupCommand(options = {}) {
 
   // If Pi detected and user selected "both", recommend voice-server
   if (isPi && installationType === 'both') {
-    console.log(chalk.yellow('\n⚠️  Raspberry Pi detected!'));
-    console.log(chalk.gray('For best performance, consider selecting "Voice Server" instead of "Both".'));
-    console.log(chalk.gray('This allows the API server to run on a more powerful machine.\n'));
+    console.log(`\n${warn('Raspberry Pi detected')}`);
+    console.log(muted('For best performance, consider selecting "Voice server" instead of "Both".'));
+    console.log(muted('This allows the API server to run on a more powerful machine.'));
+    console.log();
 
     const { changeToPi } = await inquirer.prompt([
       {
@@ -140,10 +152,10 @@ export async function setupCommand(options = {}) {
   try {
     await setupInstallationType(installationType, existingConfig, isPi, options);
   } catch (error) {
-    console.error(chalk.red('\n\n❌ Setup failed with error:'));
-    console.error(chalk.red(error.message));
-    console.error(chalk.gray('\nStack trace:'));
-    console.error(chalk.gray(error.stack));
+    console.error(`\n${fail(`Setup failed: ${error.message}`)}`);
+    console.error(label('Stack trace:'));
+    console.error(muted(error.stack));
+    console.error();
     process.exit(1);
   }
 }
@@ -162,11 +174,12 @@ async function setupInstallationType(installationType, existingConfig, isPi, opt
 
   // Run type-specific prereq checks (unless skipped)
   if (!options.skipPrereqs && installationType !== 'api-server') {
-    console.log(chalk.bold.cyan(`\n🔍 Checking ${installationType === 'voice-server' ? 'Voice Server' : 'All'} prerequisites...\n`));
+    console.log(title('Prerequisites check'));
     const prereqResult = await runPrereqChecks({ type: installationType });
 
     if (!prereqResult.success) {
-      console.log(chalk.red('\n❌ Prerequisites not met. Please fix the issues above and try again.\n'));
+      console.log(`\n${fail('Prerequisites not met')}`);
+      console.log(hint('Fix the issues above and try again') + '\n');
       process.exit(1);
     }
   }
@@ -202,12 +215,12 @@ async function setupInstallationType(installationType, existingConfig, isPi, opt
   config.installationType = installationType;
 
   // Save configuration
-  const spinner = ora('Saving configuration...').start();
+  const saveSpinner = spinner('Saving configuration...');
   try {
     await saveConfig(config);
-    spinner.succeed('Configuration saved');
+    saveSpinner.succeed('Configuration saved');
   } catch (error) {
-    spinner.fail(`Failed to save configuration: ${error.message}`);
+    saveSpinner.fail(`Failed to save configuration: ${error.message}`);
     throw error;
   }
 
@@ -217,7 +230,7 @@ async function setupInstallationType(installationType, existingConfig, isPi, opt
     if (apiServerPath && fs.existsSync(apiServerPath)) {
       const nodeModulesPath = path.join(apiServerPath, 'node_modules');
       if (!fs.existsSync(nodeModulesPath)) {
-        const installSpinner = ora('Installing API server dependencies...').start();
+        const installSpinner = spinner('Installing API server dependencies...');
         try {
           execSync('npm install', {
             cwd: apiServerPath,
@@ -226,45 +239,54 @@ async function setupInstallationType(installationType, existingConfig, isPi, opt
           installSpinner.succeed('API server dependencies installed');
         } catch (error) {
           installSpinner.fail(`Failed to install dependencies: ${error.message}`);
-          console.log(chalk.yellow('\nYou can install manually with:'));
-          console.log(chalk.cyan(`  cd ${apiServerPath} && npm install\n`));
+          console.log(`\n${muted('You can install manually with:')}`);
+          console.log(accent(`  cd ${apiServerPath} && npm install`));
+          console.log();
         }
       }
     }
   }
 
   // Type-specific success messages
-  console.log(chalk.bold.green('\n✓ Setup complete!\n'));
+  console.log(`\n${ok('Setup complete')}\n`);
 
   if (installationType === 'api-server') {
-    console.log(chalk.gray('To start the API server:'));
-    console.log(chalk.gray('  claude-phone start\n'));
-    console.log(chalk.gray(`The API server will listen on port ${config.server.claudeApiPort}.`));
-    console.log(chalk.gray('Voice servers can connect to: http://YOUR_IP:' + config.server.claudeApiPort + '\n'));
+    console.log(muted('To start the API server:'));
+    console.log(accent('  claude-phone start'));
+    console.log();
+    console.log(muted(`The API server will listen on port ${config.server.claudeApiPort}.`));
+    console.log(muted('Voice servers can connect to:') + ' ' + accent(`http://YOUR_IP:${config.server.claudeApiPort}`));
+    console.log();
   } else if (installationType === 'voice-server') {
     if (isPi) {
-      console.log(chalk.bold.cyan('📋 API server instructions:\n'));
-      console.log(chalk.gray('  On your API server, run:'));
-      console.log(chalk.white(`    claude-phone api-server --port ${config.server.claudeApiPort}\n`));
-      console.log(chalk.gray('  This starts the Claude API wrapper that the Pi will connect to.\n'));
-      console.log(chalk.bold.cyan('📋 Pi-side next steps:\n'));
-      console.log(chalk.gray('  1. Run "claude-phone start" to launch voice-app'));
-      console.log(chalk.gray('  2. Call extension ' + config.devices[0].extension + ' from your phone'));
-      console.log(chalk.gray('  3. Start talking to Claude!\n'));
+      console.log(label('API server instructions:'));
+      console.log(muted('On your API server, run:'));
+      console.log(accent(`  claude-phone api-server --port ${config.server.claudeApiPort}`));
+      console.log();
+      console.log(muted('This starts the Claude API wrapper that the Pi will connect to.'));
+      console.log();
+      console.log(label('Pi-side next steps:'));
+      console.log(`  1. Run ${accent('claude-phone start')} to launch voice-app.`);
+      console.log(`  2. Call extension ${config.devices[0].extension} from your phone.`);
+      console.log('  3. Start talking to Claude.');
+      console.log();
     } else {
-      console.log(chalk.gray('Make sure your API server is running with:'));
-      console.log(chalk.gray('  claude-phone api-server (on the API server machine)\n'));
-      console.log(chalk.gray('Next steps:'));
-      console.log(chalk.gray('  1. Run "claude-phone start" to launch voice services'));
-      console.log(chalk.gray('  2. Call extension ' + config.devices[0].extension + ' from your phone'));
-      console.log(chalk.gray('  3. Start talking to Claude!\n'));
+      console.log(muted('Make sure your API server is running with:'));
+      console.log(accent('  claude-phone api-server') + muted(' (on the API server machine)'));
+      console.log();
+      console.log(label('Next steps:'));
+      console.log(`  1. Run ${accent('claude-phone start')} to launch voice services.`);
+      console.log(`  2. Call extension ${config.devices[0].extension} from your phone.`);
+      console.log('  3. Start talking to Claude.');
+      console.log();
     }
   } else {
     // Both
-    console.log(chalk.gray('Next steps:'));
-    console.log(chalk.gray('  1. Run "claude-phone start" to launch all services'));
-    console.log(chalk.gray('  2. Call extension ' + config.devices[0].extension + ' from your phone'));
-    console.log(chalk.gray('  3. Start talking to Claude!\n'));
+    console.log(label('Next steps:'));
+    console.log(`  1. Run ${accent('claude-phone start')} to launch all services.`);
+    console.log(`  2. Call extension ${config.devices[0].extension} from your phone.`);
+    console.log('  3. Start talking to Claude.');
+    console.log();
   }
 }
 
@@ -274,7 +296,7 @@ async function setupInstallationType(installationType, existingConfig, isPi, opt
  * @returns {Promise<object>} Updated config
  */
 async function setupApiServer(config) {
-  console.log(chalk.bold.cyan('\n🖥️  API Server Configuration\n'));
+  console.log(title('API server configuration'));
 
   const answers = await inquirer.prompt([{
     type: 'input',
@@ -402,7 +424,7 @@ async function setupAIBackend(config) {
     ]);
     config.api.opencodeModel = opencode.model;
     config.api.opencodeAutoApprove = opencode.autoApprove;
-    console.log(chalk.gray('  OpenCode uses its own auth store. Run "opencode auth login" if needed.\n'));
+    console.log(hint('OpenCode uses its own auth store. Run "opencode auth login" if needed') + '\n');
   } else if (answers.aiBackend === 'claude') {
     const claude = await inquirer.prompt([
       {
@@ -414,7 +436,7 @@ async function setupAIBackend(config) {
     ]);
     config.api.claudeDangerousPermissions = claude.dangerous;
     if (claude.dangerous) {
-      console.log(chalk.yellow('  Only enable this on a trusted host with a token-protected API server.\n'));
+      console.log(warn('Only enable this on a trusted host with a token-protected API server.') + '\n');
     }
   } else if (answers.aiBackend === 'custom') {
     const custom = await inquirer.prompt([
@@ -472,11 +494,11 @@ async function setupVoiceServer(config) {
   }
 
   // Step 1: 3CX/SIP Configuration
-  console.log(chalk.bold('\n☎️  SIP Configuration'));
+  console.log(`\n${label('SIP configuration')}`);
   config = await setupSIP(config);
 
   // Step 2: API Server Connection
-  console.log(chalk.bold('\n🖥️  API Server Connection'));
+  console.log(`\n${label('API server connection')}`);
   const apiServerAnswers = await inquirer.prompt([
     {
       type: 'input',
@@ -513,19 +535,19 @@ async function setupVoiceServer(config) {
   config.server.claudeApiPort = parseInt(apiServerAnswers.apiServerPort, 10);
 
   // Step 3: Provider Selection (TTS, AI Backend, STT)
-  console.log(chalk.bold('\n🔧 Provider Selection'));
+  console.log(`\n${label('Provider selection')}`);
   config = await setupProviderSelection(config);
 
   // Step 4: API Keys (for TTS/STT)
-  console.log(chalk.bold('\n📡 API Configuration'));
+  console.log(`\n${label('API configuration')}`);
   config = await setupAPIKeys(config);
 
   // Step 5: Device Configuration
-  console.log(chalk.bold('\n🤖 Device Configuration'));
+  console.log(`\n${label('Device configuration')}`);
   config = await setupDevice(config);
 
   // Step 5: Server Configuration (IP only, no API port)
-  console.log(chalk.bold('\n⚙️  Server Configuration'));
+  console.log(`\n${label('Server configuration')}`);
   const localIp = getLocalIP();
   const serverAnswers = await inquirer.prompt([
     {
@@ -586,23 +608,23 @@ async function setupBoth(config) {
   }
 
   // Step 1: Provider Selection (TTS, AI Backend, STT)
-  console.log(chalk.bold('\n🔧 Provider Selection'));
+  console.log(`\n${label('Provider selection')}`);
   config = await setupProviderSelection(config);
 
   // Step 2: API Keys
-  console.log(chalk.bold('\n📡 API Configuration'));
+  console.log(`\n${label('API configuration')}`);
   config = await setupAPIKeys(config);
 
   // Step 3: 3CX/SIP Configuration
-  console.log(chalk.bold('\n☎️  SIP Configuration'));
+  console.log(`\n${label('SIP configuration')}`);
   config = await setupSIP(config);
 
   // Step 3: Device Configuration
-  console.log(chalk.bold('\n🤖 Device Configuration'));
+  console.log(`\n${label('Device configuration')}`);
   config = await setupDevice(config);
 
   // Step 4: Server Configuration
-  console.log(chalk.bold('\n⚙️  Server Configuration'));
+  console.log(`\n${label('Server configuration')}`);
   config = await setupServer(config);
 
   return config;
@@ -614,16 +636,18 @@ async function setupBoth(config) {
  * @returns {Promise<void>}
  */
 async function setupPi(config) {
-  console.log(chalk.bold.yellow('\n🥧 Raspberry Pi Split-Mode Setup\n'));
-  console.log(chalk.gray('In this mode, the Pi runs voice-app (Docker) and your API server runs claude-api-server.\n'));
+  console.log(title('Raspberry Pi split-mode setup'));
+  console.log(muted('In this mode, the Pi runs voice-app (Docker) and your API server runs claude-api-server.'));
+  console.log();
 
   // AC23: Handle existing standard config migration
   if (config.deployment && config.deployment.mode === 'standard') {
-    console.log(chalk.yellow('\n⚠️  Detected existing standard configuration'));
-    console.log(chalk.gray('Your config will be migrated to Pi split-mode while preserving:'));
-    console.log(chalk.gray('  • API keys (ElevenLabs, OpenRouter)'));
-    console.log(chalk.gray('  • Device configurations'));
-    console.log(chalk.gray('  • SIP settings\n'));
+    console.log(`\n${warn('Detected existing standard configuration')}`);
+    console.log(muted('Your config will be migrated to Pi split-mode while preserving:'));
+    console.log(bullet('API keys (ElevenLabs, OpenRouter)'));
+    console.log(bullet('Device configurations'));
+    console.log(bullet('SIP settings'));
+    console.log();
 
     const { confirmMigration } = await inquirer.prompt([
       {
@@ -635,32 +659,33 @@ async function setupPi(config) {
     ]);
 
     if (!confirmMigration) {
-      console.log(chalk.gray('\nSetup cancelled.\n'));
+      console.log(`\n${muted('Setup cancelled')}\n`);
       process.exit(0);
     }
 
-    console.log(chalk.green('✓ Preserving existing configuration\n'));
+    console.log(`${ok('Preserving existing configuration')}\n`);
   }
 
   // Check prerequisites
-  console.log(chalk.bold('\n✅ Prerequisites Check'));
+  console.log(title('Prerequisites check'));
   const prereqs = await checkPiPrerequisites();
   let allPrereqsPassed = true;
 
   for (const prereq of prereqs) {
     if (prereq.installed) {
-      console.log(chalk.green(`  ✓ ${prereq.name}`));
+      console.log(`  ${ok(prereq.name)}`);
     } else {
-      console.log(chalk.red(`  ✗ ${prereq.name}: ${prereq.error}`));
+      console.log(`  ${fail(`${prereq.name}: ${prereq.error}`)}`);
       if (prereq.installUrl) {
-        console.log(chalk.gray(`    → ${prereq.installUrl}`));
+        console.log(hint(prereq.installUrl, '    '));
       }
       allPrereqsPassed = false;
     }
   }
 
   if (!allPrereqsPassed) {
-    console.log(chalk.red('\n✗ Prerequisites missing. Install them before continuing.\n'));
+    console.log(`\n${fail('Prerequisites missing')}`);
+    console.log(hint('Install them before continuing') + '\n');
     process.exit(1);
   }
 
@@ -683,8 +708,8 @@ async function setupPi(config) {
   }
 
   // Detect 3CX SBC (AC24: Handle port detection failure)
-  console.log(chalk.bold('\n🔍 Network Detection'));
-  const sbc3cxSpinner = ora('Checking for 3CX SBC (process + UDP/TCP port 5060)...').start();
+  console.log(`\n${label('Network detection')}`);
+  const sbc3cxSpinner = spinner('Checking for 3CX SBC (process + UDP/TCP port 5060)...');
 
   let has3cxSbc;
   let portCheckError = false;
@@ -703,7 +728,7 @@ async function setupPi(config) {
 
   // AC24: Manual override when port detection fails
   if (portCheckError) {
-    console.log(chalk.yellow('\n⚠️  Could not automatically detect 3CX SBC'));
+    console.log(`\n${warn('Could not automatically detect 3CX SBC')}`);
     const { manualSbc } = await inquirer.prompt([
       {
         type: 'confirm',
@@ -715,9 +740,9 @@ async function setupPi(config) {
     has3cxSbc = manualSbc;
 
     if (has3cxSbc) {
-      console.log(chalk.green('✓ Will use port 5070 for drachtio (avoid conflict with SBC)\n'));
+      console.log(`\n${ok('Will use port 5070 for drachtio (avoid conflict with SBC)')}\n`);
     } else {
-      console.log(chalk.green('✓ Will use port 5060 for drachtio\n'));
+      console.log(`\n${ok('Will use port 5060 for drachtio')}\n`);
     }
   }
 
@@ -763,7 +788,7 @@ async function setupPi(config) {
   config.server.claudeApiPort = parseInt(claudeApiPort, 10);
 
   // Now check connectivity on the specified port
-  const reachSpinner = ora(`Checking API server at ${macIp}:${claudeApiPort}...`).start();
+  const reachSpinner = spinner(`Checking API server at ${macIp}:${claudeApiPort}...`);
   const apiUrl = `http://${macIp}:${claudeApiPort}`;
   const apiHealth = await checkClaudeApiServer(apiUrl);
 
@@ -771,52 +796,41 @@ async function setupPi(config) {
     reachSpinner.succeed(`API server is healthy at ${apiUrl}`);
   } else if (apiHealth.reachable) {
     reachSpinner.warn(`API server reachable but not responding at ${apiUrl}`);
-    console.log(chalk.yellow('  ⚠️  Make sure claude-api-server is running\n'));
+    console.log(hint('Make sure claude-api-server is running') + '\n');
   } else {
     reachSpinner.warn(`Cannot reach API server at ${apiUrl}`);
-    console.log(chalk.yellow('  ⚠️  Make sure API server is running and port is open (firewall)\n'));
+    console.log(hint('Make sure API server is running and the port is open (firewall)') + '\n');
   }
 
   // Step 1: Provider Selection (TTS, AI Backend, STT)
-  console.log(chalk.bold('\n🔧 Provider Selection'));
+  console.log(`\n${label('Provider selection')}`);
   config = await setupProviderSelection(config);
 
   // Step 2: API Keys (only for voice services - TTS/STT)
-  console.log(chalk.bold('\n📡 API Configuration'));
+  console.log(`\n${label('API configuration')}`);
   config = await setupAPIKeys(config);
 
   // Step 3: 3CX SBC Configuration (Pi mode uses SBC)
-  console.log(chalk.bold('\n📡 3CX SBC Connection'));
+  console.log(`\n${label('3CX SBC connection')}`);
   config = await setupSBC(config);
 
   // Step 3: Device Configuration
-  console.log(chalk.bold('\n🤖 Device Configuration'));
+  console.log(`\n${label('Device configuration')}`);
   config = await setupDevice(config);
 
   // Step 4: Server Configuration (Pi-specific)
-  console.log(chalk.bold('\n⚙️  Server Configuration'));
+  console.log(`\n${label('Server configuration')}`);
   config = await setupPiServer(config);
 
   // Save configuration
-  const spinner = ora('Saving configuration...').start();
+  const saveSpinner = spinner('Saving configuration...');
   try {
     await saveConfig(config);
-    spinner.succeed('Configuration saved');
+    saveSpinner.succeed('Configuration saved');
   } catch (error) {
-    spinner.fail(`Failed to save configuration: ${error.message}`);
+    saveSpinner.fail(`Failed to save configuration: ${error.message}`);
     throw error;
   }
-
-  // Summary
-  console.log(chalk.bold.green('\n✓ Pi Setup complete!\n'));
-  console.log(chalk.bold.cyan('📋 API server instructions:\n'));
-  console.log(chalk.gray('  On your API server, run:'));
-  console.log(chalk.white(`    claude-phone api-server --port ${config.server.claudeApiPort}\n`));
-  console.log(chalk.gray('  This starts the Claude API wrapper that the Pi will connect to.\n'));
-  console.log(chalk.bold.cyan('📋 Pi-side next steps:\n'));
-  console.log(chalk.gray('  1. Run "claude-phone start" to launch voice-app'));
-  console.log(chalk.gray('  2. Call extension ' + config.devices[0].extension + ' from your phone'));
-  console.log(chalk.gray('  3. Start talking to Claude!\n'));
 
   return config;
 }
@@ -885,7 +899,7 @@ function createDefaultConfig() {
  * @returns {Promise<object>} Updated config
  */
 async function setupProviderSelection(config) {
-  console.log(chalk.bold('\n🔧 Provider Selection'));
+  console.log(`\n${label('Provider selection')}`);
 
   // TTS Provider selection
   const ttsDefault = ['kokoro', 'elevenlabs', 'openai-compatible'].includes(config.api.ttsProvider)
@@ -899,7 +913,7 @@ async function setupProviderSelection(config) {
       default: ttsDefault,
       choices: [
         { name: 'Kokoro-82M (local, free, open-source)', value: 'kokoro' },
-        { name: 'ElevenLabs (cloud, premium quality)', value: 'elevenlabs' },
+        { name: 'ElevenLabs (cloud)', value: 'elevenlabs' },
         { name: 'OpenAI-compatible (OpenAI, OpenRouter, Nano-GPT, custom)', value: 'openai-compatible' }
       ]
     }
@@ -1032,12 +1046,12 @@ async function setupAPIKeys(config) {
     ]);
 
     const elevenLabsKey = elevenLabsAnswers.apiKey;
-    const spinner = ora('Validating ElevenLabs API key...').start();
+    const keySpinner = spinner('Validating ElevenLabs API key...');
 
     const elevenLabsResult = await validateElevenLabsKey(elevenLabsKey);
     if (!elevenLabsResult.valid) {
-      spinner.fail(`Invalid ElevenLabs API key: ${elevenLabsResult.error}`);
-      console.log(chalk.yellow('\n⚠️  You can continue setup, but the key may not work.'));
+      keySpinner.fail(`Invalid ElevenLabs API key: ${elevenLabsResult.error}`);
+      console.log(warn('You can continue setup, but the key may not work.'));
       const { continueAnyway } = await inquirer.prompt([
         {
           type: 'confirm',
@@ -1053,7 +1067,7 @@ async function setupAPIKeys(config) {
 
       config.api.elevenlabs = { apiKey: elevenLabsKey, defaultVoiceId: '', validated: false };
     } else {
-      spinner.succeed('ElevenLabs API key validated');
+      keySpinner.succeed('ElevenLabs API key validated');
       config.api.elevenlabs = { apiKey: elevenLabsKey, defaultVoiceId: '', validated: true };
     }
 
@@ -1074,12 +1088,12 @@ async function setupAPIKeys(config) {
     ]);
 
     const defaultVoiceId = voiceIdAnswers.voiceId;
-    const voiceSpinner = ora('Validating ElevenLabs voice ID...').start();
+    const voiceSpinner = spinner('Validating ElevenLabs voice ID...');
 
     const voiceValidation = await validateVoiceId(elevenLabsKey, defaultVoiceId);
     if (!voiceValidation.valid) {
       voiceSpinner.fail(`Voice ID validation failed: ${voiceValidation.error}`);
-      console.log(chalk.yellow('\n⚠️  You can continue setup, but the voice ID may not work.'));
+      console.log(warn('You can continue setup, but the voice ID may not work.'));
       const { continueAnyway } = await inquirer.prompt([
         {
           type: 'confirm',
@@ -1100,7 +1114,7 @@ async function setupAPIKeys(config) {
     }
   } else if (config.api.ttsProvider === 'kokoro') {
     // Kokoro TTS - no API key needed, but ask for voice ID
-    console.log(chalk.gray('  Using Kokoro TTS (local, no API key required)'));
+    console.log(muted('  Using Kokoro TTS (local, no API key required)'));
     const kokoroVoiceAnswers = await inquirer.prompt([
       {
         type: 'input',
@@ -1146,7 +1160,7 @@ async function setupAPIKeys(config) {
     };
     const providerDefaults = defaults[provider];
 
-    console.log(chalk.gray(`  Using ${provider} TTS (OpenAI-compatible /audio/speech endpoint)`));
+    console.log(muted(`  Using ${provider} TTS (OpenAI-compatible /audio/speech endpoint)`));
     const ttsAnswers = await inquirer.prompt([
       {
         type: 'input',
@@ -1199,7 +1213,7 @@ async function setupAPIKeys(config) {
     config.api.ttsVoice = ttsAnswers.voice;
     config.api.ttsFormat = ttsAnswers.format;
 
-    const ttsSpinner = ora('Checking TTS endpoint...').start();
+    const ttsSpinner = spinner('Checking TTS endpoint...');
     const ttsResult = await validateOpenAITts({
       baseUrl: config.api.ttsBaseUrl,
       apiKey: config.api.ttsApiKey,
@@ -1211,7 +1225,8 @@ async function setupAPIKeys(config) {
       ttsSpinner.succeed('TTS endpoint connected');
     } else {
       ttsSpinner.warn(`TTS endpoint check failed: ${ttsResult.error}`);
-      console.log(chalk.gray('  You can continue setup and fix the TTS settings later.\n'));
+      console.log(muted('  You can continue setup and fix the TTS settings later.'));
+      console.log();
     }
   }
 
@@ -1233,12 +1248,12 @@ async function setupAPIKeys(config) {
     ]);
 
     const openRouterKey = openRouterAnswers.apiKey;
-    const openRouterSpinner = ora('Validating OpenRouter API key...').start();
+    const openRouterSpinner = spinner('Validating OpenRouter API key...');
 
     const openRouterResult = await validateOpenRouterKey(openRouterKey);
     if (!openRouterResult.valid) {
       openRouterSpinner.fail(`Invalid OpenRouter API key: ${openRouterResult.error}`);
-      console.log(chalk.yellow('\n⚠️  You can continue setup, but the key may not work.'));
+      console.log(warn('You can continue setup, but the key may not work.'));
       const { continueAnyway } = await inquirer.prompt([
         {
           type: 'confirm',
@@ -1315,89 +1330,89 @@ async function setupAPIKeys(config) {
  * @returns {Promise<void>}
  */
 async function setupProviderValidation(config) {
-  console.log(chalk.bold('\n🔍 Provider Connectivity Validation'));
+  console.log(`\n${label('Provider connectivity validation')}`);
 
   // Validate Ollama if selected as AI backend
   if (config.api.aiBackend === 'ollama') {
-    const spinner = ora(`Checking Ollama at ${config.api.ollamaUrl}...`).start();
+    const ollamaSpinner = spinner(`Checking Ollama at ${config.api.ollamaUrl}...`);
     try {
       const result = await validateOllama(config.api.ollamaUrl);
       if (result.valid) {
-        spinner.succeed(`Ollama connected (v${result.version || 'unknown'})`);
+        ollamaSpinner.succeed(`Ollama connected (v${result.version || 'unknown'})`);
       } else {
-        spinner.warn(`Ollama validation failed: ${result.error}`);
-        console.log(chalk.yellow('  ⚠️  You can continue setup, but Ollama may not be reachable.'));
+        ollamaSpinner.warn(`Ollama validation failed: ${result.error}`);
+        console.log(warn('You can continue setup, but Ollama may not be reachable.'));
       }
     } catch (error) {
-      spinner.warn(`Ollama validation error: ${error.message}`);
-      console.log(chalk.yellow('  ⚠️  You can continue setup, but Ollama may not be reachable.'));
+      ollamaSpinner.warn(`Ollama validation error: ${error.message}`);
+      console.log(warn('You can continue setup, but Ollama may not be reachable.'));
     }
   }
 
   // Validate Kokoro TTS if selected
   if (config.api.ttsProvider === 'kokoro') {
-    const spinner = ora(`Checking Kokoro TTS at ${config.api.kokoroUrl}...`).start();
+    const kokoroSpinner = spinner(`Checking Kokoro TTS at ${config.api.kokoroUrl}...`);
     try {
       const result = await validateKokoro(config.api.kokoroUrl);
       if (result.valid) {
-        spinner.succeed('Kokoro TTS connected');
+        kokoroSpinner.succeed('Kokoro TTS connected');
       } else {
-        spinner.warn(`Kokoro TTS validation failed: ${result.error}`);
-        console.log(chalk.yellow('  ⚠️  You can continue setup, but Kokoro TTS may not be reachable.'));
+        kokoroSpinner.warn(`Kokoro TTS validation failed: ${result.error}`);
+        console.log(warn('You can continue setup, but Kokoro TTS may not be reachable.'));
       }
     } catch (error) {
-      spinner.warn(`Kokoro TTS validation error: ${error.message}`);
-      console.log(chalk.yellow('  ⚠️  You can continue setup, but Kokoro TTS may not be reachable.'));
+      kokoroSpinner.warn(`Kokoro TTS validation error: ${error.message}`);
+      console.log(warn('You can continue setup, but Kokoro TTS may not be reachable.'));
     }
   }
 
   // Validate OpenAI-compatible APIs if selected
   if (config.api.aiBackend === 'custom' && config.api.customAiUrl) {
-    const spinner = ora(`Checking Custom AI API at ${config.api.customAiUrl}...`).start();
+    const customAiSpinner = spinner(`Checking Custom AI API at ${config.api.customAiUrl}...`);
     try {
       const result = await validateOpenAICompat(config.api.customAiUrl, config.api.customAiKey);
       if (result.valid) {
-        spinner.succeed('Custom AI API connected');
+        customAiSpinner.succeed('Custom AI API connected');
       } else {
-        spinner.warn(`Custom AI API validation failed: ${result.error}`);
-        console.log(chalk.yellow('  ⚠️  You can continue setup, but the API may not be reachable.'));
+        customAiSpinner.warn(`Custom AI API validation failed: ${result.error}`);
+        console.log(warn('You can continue setup, but the API may not be reachable.'));
       }
     } catch (error) {
-      spinner.warn(`Custom AI API validation error: ${error.message}`);
-      console.log(chalk.yellow('  ⚠️  You can continue setup, but the API may not be reachable.'));
+      customAiSpinner.warn(`Custom AI API validation error: ${error.message}`);
+      console.log(warn('You can continue setup, but the API may not be reachable.'));
     }
   }
 
   if (config.api.sttProvider === 'custom' && config.api.customSttUrl) {
-    const spinner = ora(`Checking Custom STT API at ${config.api.customSttUrl}...`).start();
+    const customSttSpinner = spinner(`Checking Custom STT API at ${config.api.customSttUrl}...`);
     try {
       const result = await validateOpenAICompat(config.api.customSttUrl, config.api.customSttKey);
       if (result.valid) {
-        spinner.succeed('Custom STT API connected');
+        customSttSpinner.succeed('Custom STT API connected');
       } else {
-        spinner.warn(`Custom STT API validation failed: ${result.error}`);
-        console.log(chalk.yellow('  ⚠️  You can continue setup, but the API may not be reachable.'));
+        customSttSpinner.warn(`Custom STT API validation failed: ${result.error}`);
+        console.log(warn('You can continue setup, but the API may not be reachable.'));
       }
     } catch (error) {
-      spinner.warn(`Custom STT API validation error: ${error.message}`);
-      console.log(chalk.yellow('  ⚠️  You can continue setup, but the API may not be reachable.'));
+      customSttSpinner.warn(`Custom STT API validation error: ${error.message}`);
+      console.log(warn('You can continue setup, but the API may not be reachable.'));
     }
   }
 
   // Validate local Whisper if selected
   if (config.api.sttProvider === 'local') {
-    const spinner = ora(`Checking Local Whisper at ${config.api.localWhisperUrl}...`).start();
+    const whisperSpinner = spinner(`Checking Local Whisper at ${config.api.localWhisperUrl}...`);
     try {
       const result = await validateOpenAICompat(config.api.localWhisperUrl);
       if (result.valid) {
-        spinner.succeed('Local Whisper (faster-whisper) connected');
+        whisperSpinner.succeed('Local Whisper (faster-whisper) connected');
       } else {
-        spinner.warn(`Local Whisper validation failed: ${result.error}`);
-        console.log(chalk.yellow('  ⚠️  You can continue setup, but Local Whisper may not be reachable.'));
+        whisperSpinner.warn(`Local Whisper validation failed: ${result.error}`);
+        console.log(warn('You can continue setup, but Local Whisper may not be reachable.'));
       }
     } catch (error) {
-      spinner.warn(`Local Whisper validation error: ${error.message}`);
-      console.log(chalk.yellow('  ⚠️  You can continue setup, but Local Whisper may not be reachable.'));
+      whisperSpinner.warn(`Local Whisper validation error: ${error.message}`);
+      console.log(warn('You can continue setup, but Local Whisper may not be reachable.'));
     }
   }
 }
@@ -1454,8 +1469,9 @@ async function setupSIP(config) {
  */
 async function setupSBC(config) {
   // Display pre-requisite information
-  console.log(chalk.cyan('\nℹ️  Pre-requisite: You must create an SBC in 3CX Admin first'));
-  console.log(chalk.gray('   (Admin → Settings → SBC → Add SBC → Raspberry Pi)\n'));
+  console.log(warn('Create an SBC in 3CX Admin first'));
+  console.log(muted('  Admin → Settings → SBC → Add SBC → Raspberry Pi'));
+  console.log();
 
   const answers = await inquirer.prompt([
     {
@@ -1596,12 +1612,12 @@ async function setupDevice(config) {
 
   // Validate voice ID based on TTS provider
   if (config.api.ttsProvider === 'elevenlabs') {
-    const voiceSpinner = ora('Validating ElevenLabs voice ID...').start();
+    const voiceSpinner = spinner('Validating ElevenLabs voice ID...');
     const voiceValidation = await validateVoiceId(config.api.elevenlabs.apiKey, answers.elevenlabsVoiceId);
 
     if (!voiceValidation.valid) {
       voiceSpinner.fail(`Voice ID validation failed: ${voiceValidation.error}`);
-      console.log(chalk.yellow('\n⚠️  You can continue setup, but the voice ID may not work.'));
+      console.log(warn('You can continue setup, but the voice ID may not work.'));
       const { continueAnyway } = await inquirer.prompt([
         {
           type: 'confirm',
@@ -1613,14 +1629,14 @@ async function setupDevice(config) {
 
       if (!continueAnyway) {
         // Let user re-enter voice ID
-        console.log(chalk.gray('\nReturning to device setup...'));
+        console.log(`\n${muted('Returning to device setup')}`);
         return setupDevice(config);
       }
     } else {
       voiceSpinner.succeed(`Voice ID validated: ${voiceValidation.name}`);
     }
   } else {
-    console.log(chalk.gray(`  Using Kokoro TTS voice: ${answers.kokoroVoiceId} (no API validation needed)`));
+    console.log(muted(`  Using Kokoro TTS voice: ${answers.kokoroVoiceId} (no API validation needed)`));
   }
 
   const elevenlabsVoiceId = answers.elevenlabsVoiceId

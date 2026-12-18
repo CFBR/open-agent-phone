@@ -1,10 +1,9 @@
-import chalk from 'chalk';
-import ora from 'ora';
 import { spawn } from 'child_process';
 import path from 'path';
 import { loadConfig, configExists } from '../config.js';
 import { getProjectRoot } from '../utils.js';
 import { savePid, removePid, buildApiServerEnv } from '../process-manager.js';
+import { title, label, muted, hint, fail, spinner } from '../theme.js';
 
 /**
  * API Server command - Start claude-api-server for remote connections
@@ -13,20 +12,21 @@ import { savePid, removePid, buildApiServerEnv } from '../process-manager.js';
  * @returns {Promise<void>}
  */
 export async function apiServerCommand(options = {}) {
-  console.log(chalk.bold.cyan('\n🤖 Claude API Server\n'));
+  console.log(title('Claude API server'));
 
   // Load config to get the port and provider settings if not provided
   const config = configExists() ? await loadConfig() : {};
 
   const port = options.port || config.server?.claudeApiPort || 3333;
 
-  console.log(chalk.gray(`Starting API server on port ${port}...`));
-  console.log(chalk.gray('This wraps Claude Code CLI for Pi connections.\n'));
+  console.log(muted(`Starting API server on port ${port}`));
+  console.log(muted('This wraps Claude Code CLI for Pi connections.'));
+  console.log();
 
   const projectRoot = getProjectRoot();
   const serverPath = path.join(projectRoot, 'claude-api-server', 'server.js');
 
-  const spinner = ora('Starting server...').start();
+  const startSpinner = spinner('Starting server...');
 
   try {
     const env = {
@@ -48,10 +48,11 @@ export async function apiServerCommand(options = {}) {
     // Use the same PID file as start/stop/status so the process is visible.
     savePid('server', child.pid);
 
-    spinner.succeed(chalk.green('Server started'));
-    console.log(chalk.bold.cyan(`\n📡 Listening on port ${port}\n`));
-    console.log(chalk.gray('Waiting for Pi connections...'));
-    console.log(chalk.gray('Press Ctrl+C to stop\n'));
+    startSpinner.succeed('Server started');
+    console.log(`\n${label(`Listening on port ${port}`)}\n`);
+    console.log(muted('Waiting for Pi connections'));
+    console.log(hint('Press Ctrl+C to stop'));
+    console.log();
 
     // Handle cleanup on exit
     const cleanup = () => {
@@ -67,14 +68,14 @@ export async function apiServerCommand(options = {}) {
     child.on('exit', (code) => {
       removePid('server');
       if (code !== 0) {
-        console.log(chalk.red(`\n✗ Server exited with code ${code}\n`));
+        console.log(`\n${fail(`Server exited with code ${code}`)}\n`);
         process.exit(code);
       }
     });
 
   } catch (error) {
-    spinner.fail(chalk.red('Failed to start server'));
-    console.error(chalk.red(`Error: ${error.message}\n`));
+    startSpinner.fail('Failed to start server');
+    console.error(fail(`Error: ${error.message}`) + '\n');
     throw error;
   }
 }

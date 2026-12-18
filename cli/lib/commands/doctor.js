@@ -1,5 +1,3 @@
-import chalk from 'chalk';
-import ora from 'ora';
 import { spawn } from 'child_process';
 import axios from 'axios';
 import { loadConfig, configExists, getInstallationType } from '../config.js';
@@ -8,6 +6,7 @@ import { isServerRunning, getServerPid } from '../process-manager.js';
 import { validateElevenLabsKey, validateOpenRouterKey, validateKokoro, validateOpenAITts } from '../validators.js';
 import { isReachable, checkClaudeApiServer as checkClaudeApiHealth } from '../network.js';
 import { checkPort } from '../port-check.js';
+import { title, field, muted, ok, fail, warn, hint, spinner } from '../theme.js';
 
 /**
  * Check if Claude CLI is installed
@@ -193,19 +192,25 @@ async function checkClaudeAPIServer(port) {
  * @returns {Promise<void>}
  */
 export async function doctorCommand() {
-  console.log(chalk.bold.cyan('\n🔍 Claude Phone Health Check\n'));
+  console.log(title('Claude Phone health check'));
 
   if (!configExists()) {
-    console.log(chalk.red('✗ Not configured'));
-    console.log(chalk.gray('  → Run "claude-phone setup" first\n'));
+    console.log(fail('Not configured'));
+    console.log(hint('Run "claude-phone setup" first') + '\n');
     process.exit(1);
   }
 
   const config = await loadConfig();
   const installationType = getInstallationType(config);
   const isPiSplit = config.deployment && config.deployment.mode === 'pi-split';
+  const typeLabel = installationType === 'api-server'
+    ? 'API server'
+    : installationType === 'voice-server'
+      ? 'Voice server'
+      : 'Both (all-in-one)';
 
-  console.log(chalk.bold(`Installation Type: ${installationType === 'api-server' ? 'API Server' : installationType === 'voice-server' ? 'Voice Server' : 'Both (all-in-one)'}\n`));
+  console.log(field('Installation type', typeLabel));
+  console.log();
 
   const checks = [];
   let passedCount = 0;
@@ -231,16 +236,16 @@ export async function doctorCommand() {
   }
 
   // Summary
-  console.log(chalk.bold(`\n${passedCount}/${checks.length} checks passed\n`));
+  console.log(`\n${muted(`${passedCount}/${checks.length} checks passed`)}\n`);
 
   if (passedCount === checks.length) {
-    console.log(chalk.green('✓ All systems operational!\n'));
+    console.log(`${ok('All systems operational')}\n`);
     process.exit(0);
   } else if (passedCount > checks.length / 2) {
-    console.log(chalk.yellow('⚠ Some issues detected. Review the failures above.\n'));
+    console.log(`${warn('Some issues detected. Review the failures above.')}\n`);
     process.exit(1);
   } else {
-    console.log(chalk.red('✗ Multiple failures detected. Fix the issues above before using Claude Phone.\n'));
+    console.log(`${fail('Multiple failures detected. Fix the issues above before using Claude Phone.')}\n`);
     process.exit(1);
   }
 }
@@ -258,61 +263,62 @@ async function runApiServerChecks(config) {
 
   // Check the configured AI backend, not Claude CLI unconditionally.
   if (aiBackend === 'claude') {
-    const claudeSpinner = ora('Checking Claude CLI...').start();
+    const claudeSpinner = spinner('Checking Claude CLI...');
     const claudeResult = await checkClaudeCLI();
     if (claudeResult.installed) {
-      claudeSpinner.succeed(chalk.green(`Claude CLI installed (v${claudeResult.version})`));
+      claudeSpinner.succeed(`Claude CLI installed (v${claudeResult.version})`);
       passedCount++;
     } else {
-      claudeSpinner.fail(chalk.red(`Claude CLI not found: ${claudeResult.error}`));
-      console.log(chalk.gray('  → Install Claude CLI: npm install -g @anthropic-ai/claude\n'));
+      claudeSpinner.fail(`Claude CLI not found: ${claudeResult.error}`);
+      console.log(hint('Install Claude CLI: npm install -g @anthropic-ai/claude') + '\n');
     }
     checks.push({ name: 'Claude CLI', passed: claudeResult.installed });
   } else if (aiBackend === 'ollama') {
-    const ollamaSpinner = ora('Checking Ollama...').start();
+    const ollamaSpinner = spinner('Checking Ollama...');
     const ollamaUrl = config.api?.ollamaUrl || 'http://127.0.0.1:11434';
     try {
       const response = await axios.get(`${ollamaUrl.replace(/\/$/, '')}/api/version`, { timeout: 5000 });
-      ollamaSpinner.succeed(chalk.green(`Ollama connected (${response.data?.version || 'unknown version'})`));
+      ollamaSpinner.succeed(`Ollama connected (${response.data?.version || 'unknown version'})`);
       passedCount++;
       checks.push({ name: 'Ollama', passed: true });
     } catch (error) {
-      ollamaSpinner.fail(chalk.red(`Ollama not reachable at ${ollamaUrl}: ${error.message}`));
-      console.log(chalk.gray('  → Start Ollama or switch AI_BACKEND in ~/.claude-phone/config.json\n'));
+      ollamaSpinner.fail(`Ollama not reachable at ${ollamaUrl}: ${error.message}`);
+      console.log(hint('Start Ollama or switch AI_BACKEND in ~/.claude-phone/config.json') + '\n');
       checks.push({ name: 'Ollama', passed: false });
     }
   } else if (aiBackend === 'opencode') {
-    const opencodeSpinner = ora('Checking OpenCode CLI...').start();
+    const opencodeSpinner = spinner('Checking OpenCode CLI...');
     const opencodeResult = await checkOpenCodeCLI();
     if (opencodeResult.installed) {
-      opencodeSpinner.succeed(chalk.green(`OpenCode CLI installed (v${opencodeResult.version})`));
+      opencodeSpinner.succeed(`OpenCode CLI installed (v${opencodeResult.version})`);
       passedCount++;
     } else {
-      opencodeSpinner.fail(chalk.red(`OpenCode CLI not found: ${opencodeResult.error}`));
-      console.log(chalk.gray('  → Install OpenCode: curl -fsSL https://opencode.ai/install | bash\n'));
-      console.log(chalk.gray('  → Then run: opencode auth login\n'));
+      opencodeSpinner.fail(`OpenCode CLI not found: ${opencodeResult.error}`);
+      console.log(hint('Install OpenCode: curl -fsSL https://opencode.ai/install | bash'));
+      console.log(hint('Then run: opencode auth login'));
+      console.log();
     }
     checks.push({ name: 'OpenCode CLI', passed: opencodeResult.installed });
   } else {
-    const backendSpinner = ora(`Checking AI backend (${aiBackend})...`).start();
-    backendSpinner.info(chalk.gray(`AI backend configured: ${aiBackend}`));
+    const backendSpinner = spinner(`Checking AI backend (${aiBackend})...`);
+    backendSpinner.info(`AI backend configured: ${aiBackend}`);
     passedCount++;
     checks.push({ name: `AI backend (${aiBackend})`, passed: true });
   }
 
   // Check local Claude API server
-  const apiServerSpinner = ora('Checking Claude API server...').start();
+  const apiServerSpinner = spinner('Checking Claude API server...');
   const apiServerResult = await checkClaudeAPIServer(config.server.claudeApiPort);
   if (apiServerResult.running && apiServerResult.healthy) {
-    apiServerSpinner.succeed(chalk.green(`Claude API server running (PID: ${apiServerResult.pid})`));
+    apiServerSpinner.succeed(`Claude API server running (PID: ${apiServerResult.pid})`);
     passedCount++;
   } else if (apiServerResult.running && !apiServerResult.healthy) {
-    apiServerSpinner.warn(chalk.yellow(`Claude API server running but unhealthy (PID: ${apiServerResult.pid})`));
-    console.log(chalk.gray(`  → ${apiServerResult.error}\n`));
+    apiServerSpinner.warn(`Claude API server running but unhealthy (PID: ${apiServerResult.pid})`);
+    console.log(hint(apiServerResult.error) + '\n');
     passedCount++; // Count as partial pass
   } else {
-    apiServerSpinner.fail(chalk.red(`Claude API server not running: ${apiServerResult.error}`));
-    console.log(chalk.gray('  → Run "claude-phone start" to launch services\n'));
+    apiServerSpinner.fail(`Claude API server not running: ${apiServerResult.error}`);
+    console.log(hint('Run "claude-phone start" to launch services') + '\n');
   }
   checks.push({ name: 'Claude API server', passed: apiServerResult.running });
 
@@ -330,63 +336,63 @@ async function runVoiceServerChecks(config, isPiSplit) {
   let passedCount = 0;
 
   // Check Docker
-  const dockerSpinner = ora('Checking Docker...').start();
+  const dockerSpinner = spinner('Checking Docker...');
   const dockerResult = await checkDocker();
   if (dockerResult.installed && dockerResult.running) {
-    dockerSpinner.succeed(chalk.green('Docker is running'));
+    dockerSpinner.succeed('Docker is running');
     passedCount++;
   } else {
-    dockerSpinner.fail(chalk.red(`Docker check failed: ${dockerResult.error}`));
-    console.log(chalk.gray('  → Install Docker Desktop from https://www.docker.com/products/docker-desktop\n'));
+    dockerSpinner.fail(`Docker check failed: ${dockerResult.error}`);
+    console.log(hint('Install Docker Desktop from https://www.docker.com/products/docker-desktop') + '\n');
   }
   checks.push({ name: 'Docker', passed: dockerResult.installed && dockerResult.running });
 
   // Check ElevenLabs API (only if configured)
   if (config.api && config.api.elevenlabs && config.api.elevenlabs.apiKey) {
-    const elevenLabsSpinner = ora('Checking ElevenLabs API...').start();
+    const elevenLabsSpinner = spinner('Checking ElevenLabs API...');
     const elevenLabsResult = await checkElevenLabsAPI(config.api.elevenlabs.apiKey);
     if (elevenLabsResult.connected) {
-      elevenLabsSpinner.succeed(chalk.green('ElevenLabs API connected'));
+      elevenLabsSpinner.succeed('ElevenLabs API connected');
       passedCount++;
     } else {
-      elevenLabsSpinner.fail(chalk.red(`ElevenLabs API failed: ${elevenLabsResult.error}`));
-      console.log(chalk.gray('  → Check your API key in ~/.claude-phone/config.json\n'));
+      elevenLabsSpinner.fail(`ElevenLabs API failed: ${elevenLabsResult.error}`);
+      console.log(hint('Check your API key in ~/.claude-phone/config.json') + '\n');
     }
     checks.push({ name: 'ElevenLabs API', passed: elevenLabsResult.connected });
   }
 
   // Check OpenRouter API (only if configured)
   if (config.api && config.api.openrouter && config.api.openrouter.apiKey) {
-    const openRouterSpinner = ora('Checking OpenRouter API...').start();
+    const openRouterSpinner = spinner('Checking OpenRouter API...');
     const openRouterResult = await checkOpenRouterAPI(config.api.openrouter.apiKey);
     if (openRouterResult.connected) {
-      openRouterSpinner.succeed(chalk.green('OpenRouter API connected'));
+      openRouterSpinner.succeed('OpenRouter API connected');
       passedCount++;
     } else {
-      openRouterSpinner.fail(chalk.red(`OpenRouter API failed: ${openRouterResult.error}`));
-      console.log(chalk.gray('  → Check your API key in ~/.claude-phone/config.json\n'));
+      openRouterSpinner.fail(`OpenRouter API failed: ${openRouterResult.error}`);
+      console.log(hint('Check your API key in ~/.claude-phone/config.json') + '\n');
     }
     checks.push({ name: 'OpenRouter API', passed: openRouterResult.connected });
   }
 
   // Check local TTS engine (only if configured)
   if (config.api?.ttsProvider === 'kokoro') {
-    const kokoroSpinner = ora('Checking Kokoro TTS...').start();
+    const kokoroSpinner = spinner('Checking Kokoro TTS...');
     const kokoroUrl = config.api.kokoroUrl || 'http://127.0.0.1:8880';
     const kokoroResult = await validateKokoro(kokoroUrl);
     if (kokoroResult.valid) {
-      kokoroSpinner.succeed(chalk.green(`Kokoro TTS connected at ${kokoroUrl}`));
+      kokoroSpinner.succeed(`Kokoro TTS connected at ${kokoroUrl}`);
       passedCount++;
     } else {
-      kokoroSpinner.fail(chalk.red(`Kokoro TTS failed: ${kokoroResult.error}`));
-      console.log(chalk.gray('  → Start the kokoro-tts container or switch TTS_PROVIDER\n'));
+      kokoroSpinner.fail(`Kokoro TTS failed: ${kokoroResult.error}`);
+      console.log(hint('Start the kokoro-tts container or switch TTS_PROVIDER') + '\n');
     }
     checks.push({ name: 'Kokoro TTS', passed: kokoroResult.valid });
   }
 
   // Check OpenAI-compatible TTS providers (OpenAI, OpenRouter, Nano-GPT, custom)
   if (['openai', 'openrouter', 'nanogpt', 'custom'].includes(config.api?.ttsProvider)) {
-    const ttsSpinner = ora(`Checking ${config.api.ttsProvider} TTS...`).start();
+    const ttsSpinner = spinner(`Checking ${config.api.ttsProvider} TTS...`);
     const ttsResult = await validateOpenAITts({
       baseUrl: config.api.ttsBaseUrl,
       apiKey: config.api.ttsApiKey,
@@ -395,89 +401,89 @@ async function runVoiceServerChecks(config, isPiSplit) {
       format: config.api.ttsFormat
     });
     if (ttsResult.valid) {
-      ttsSpinner.succeed(chalk.green(`${config.api.ttsProvider} TTS endpoint connected`));
+      ttsSpinner.succeed(`${config.api.ttsProvider} TTS endpoint connected`);
       passedCount++;
     } else {
-      ttsSpinner.fail(chalk.red(`${config.api.ttsProvider} TTS failed: ${ttsResult.error}`));
-      console.log(chalk.gray('  → Check TTS_BASE_URL, TTS_MODEL, and TTS_API_KEY\n'));
+      ttsSpinner.fail(`${config.api.ttsProvider} TTS failed: ${ttsResult.error}`);
+      console.log(hint('Check TTS_BASE_URL, TTS_MODEL, and TTS_API_KEY') + '\n');
     }
     checks.push({ name: `${config.api.ttsProvider} TTS`, passed: ttsResult.valid });
   }
 
   // Check Voice-app container
-  const voiceAppSpinner = ora('Checking voice-app container...').start();
+  const voiceAppSpinner = spinner('Checking voice-app container...');
   const voiceAppResult = await checkVoiceApp();
   if (voiceAppResult.running) {
-    voiceAppSpinner.succeed(chalk.green('Voice-app container running'));
+    voiceAppSpinner.succeed('Voice-app container running');
     passedCount++;
   } else {
-    voiceAppSpinner.fail(chalk.red(`Voice-app container not running: ${voiceAppResult.error}`));
-    console.log(chalk.gray('  → Run "claude-phone start" to launch services\n'));
+    voiceAppSpinner.fail(`Voice-app container not running: ${voiceAppResult.error}`);
+    console.log(hint('Run "claude-phone start" to launch services') + '\n');
   }
   checks.push({ name: 'Voice-app container', passed: voiceAppResult.running });
 
   // Check API server reachability (voice-server mode)
   if (isPiSplit) {
     // Pi-split mode: Check API server IP reachability
-    const apiIpSpinner = ora('Checking API server IP reachability...').start();
+    const apiIpSpinner = spinner('Checking API server IP reachability...');
     const apiServerIp = config.deployment.pi.macIp;
     const apiServerPort = config.server.claudeApiPort;
     const apiServerReachable = await isReachable(apiServerIp, apiServerPort);
 
     if (apiServerReachable) {
-      apiIpSpinner.succeed(chalk.green(`API server IP reachable (${apiServerIp})`));
+      apiIpSpinner.succeed(`API server IP reachable (${apiServerIp})`);
       passedCount++;
     } else {
-      apiIpSpinner.fail(chalk.red(`API server IP not reachable: ${apiServerIp}`));
-      console.log(chalk.gray('  → Check network connection between Pi and API server\n'));
+      apiIpSpinner.fail(`API server IP not reachable: ${apiServerIp}`);
+      console.log(hint('Check network connection between Pi and API server') + '\n');
     }
     checks.push({ name: 'API server IP reachability', passed: apiServerReachable });
 
     // Check Claude API server on remote server
-    const apiServerSpinner = ora('Checking Claude API server...').start();
+    const apiServerSpinner = spinner('Checking Claude API server...');
     const apiUrl = `http://${apiServerIp}:${config.server.claudeApiPort}`;
     const apiHealth = await checkClaudeApiHealth(apiUrl);
 
     if (apiHealth.healthy) {
-      apiServerSpinner.succeed(chalk.green(`Claude API server healthy at ${apiUrl}`));
+      apiServerSpinner.succeed(`Claude API server healthy at ${apiUrl}`);
       passedCount++;
     } else {
-      apiServerSpinner.fail(chalk.red(`Claude API server not responding`));
-      console.log(chalk.gray(`  → Run "claude-phone api-server" on your API server\n`));
+      apiServerSpinner.fail('Claude API server not responding');
+      console.log(hint('Run "claude-phone api-server" on your API server') + '\n');
     }
     checks.push({ name: 'Claude API server (remote)', passed: apiHealth.healthy });
 
     // Check drachtio port availability
     const drachtioPort = config.deployment.pi.drachtioPort || 5060;
-    const drachtioSpinner = ora(`Checking drachtio port ${drachtioPort}...`).start();
+    const drachtioSpinner = spinner(`Checking drachtio port ${drachtioPort}...`);
     const drachtioPortCheck = await checkPort(drachtioPort);
 
     if (drachtioPortCheck.inUse) {
       if (drachtioPort === 5070) {
-        drachtioSpinner.succeed(chalk.green(`Port ${drachtioPort} in use (expected - drachtio running)`));
+        drachtioSpinner.succeed(`Port ${drachtioPort} in use (expected - drachtio running)`);
         passedCount++;
       } else {
-        drachtioSpinner.warn(chalk.yellow(`Port ${drachtioPort} in use (may conflict)`));
+        drachtioSpinner.warn(`Port ${drachtioPort} in use (may conflict)`);
         passedCount++; // Partial pass
       }
     } else {
-      drachtioSpinner.succeed(chalk.green(`Port ${drachtioPort} available`));
+      drachtioSpinner.succeed(`Port ${drachtioPort} available`);
       passedCount++;
     }
     checks.push({ name: `Drachtio port ${drachtioPort}`, passed: true });
   } else if (config.deployment && config.deployment.apiServerIp) {
     // Voice server mode (non-Pi): Check remote API server
     const apiServerIp = config.deployment.apiServerIp;
-    const apiServerSpinner = ora('Checking remote API server...').start();
+    const apiServerSpinner = spinner('Checking remote API server...');
     const apiUrl = `http://${apiServerIp}:${config.server.claudeApiPort}`;
     const apiHealth = await checkClaudeApiHealth(apiUrl);
 
     if (apiHealth.healthy) {
-      apiServerSpinner.succeed(chalk.green(`API server healthy at ${apiUrl}`));
+      apiServerSpinner.succeed(`API server healthy at ${apiUrl}`);
       passedCount++;
     } else {
-      apiServerSpinner.fail(chalk.red(`API server not responding`));
-      console.log(chalk.gray(`  → Run "claude-phone api-server" on your API server\n`));
+      apiServerSpinner.fail('API server not responding');
+      console.log(hint('Run "claude-phone api-server" on your API server') + '\n');
     }
     checks.push({ name: 'API server (remote)', passed: apiHealth.healthy });
   }

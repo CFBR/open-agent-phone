@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import chalk from 'chalk';
+import { fail } from '../lib/theme.js';
 import { setupCommand } from '../lib/commands/setup.js';
 import { startCommand } from '../lib/commands/start.js';
 import { stopCommand } from '../lib/commands/stop.js';
@@ -33,7 +33,7 @@ program
     try {
       await setupCommand(options);
     } catch (error) {
-      console.error(chalk.red(`\n✗ Setup failed: ${error.message}\n`));
+      console.error(`\n${fail(`Setup failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -45,7 +45,7 @@ program
     try {
       await startCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Start failed: ${error.message}\n`));
+      console.error(`\n${fail(`Start failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -57,7 +57,7 @@ program
     try {
       await stopCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Stop failed: ${error.message}\n`));
+      console.error(`\n${fail(`Stop failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -69,7 +69,7 @@ program
     try {
       await statusCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Status check failed: ${error.message}\n`));
+      console.error(`\n${fail(`Status check failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -81,7 +81,7 @@ program
     try {
       await doctorCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Health check failed: ${error.message}\n`));
+      console.error(`\n${fail(`Health check failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -94,12 +94,12 @@ program
     try {
       const port = parseInt(options.port, 10);
       if (isNaN(port) || port < 1024 || port > 65535) {
-        console.error(chalk.red('\n✗ Port must be between 1024 and 65535\n'));
+        console.error(`\n${fail('Port must be between 1024 and 65535')}\n`);
         process.exit(1);
       }
       await apiServerCommand({ port });
     } catch (error) {
-      console.error(chalk.red(`\n✗ API server failed: ${error.message}\n`));
+      console.error(`\n${fail(`API server failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -116,7 +116,7 @@ device
     try {
       await deviceAddCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Device add failed: ${error.message}\n`));
+      console.error(`\n${fail(`Device add failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -128,7 +128,7 @@ device
     try {
       await deviceListCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Device list failed: ${error.message}\n`));
+      console.error(`\n${fail(`Device list failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -140,7 +140,7 @@ device
     try {
       await deviceRemoveCommand(name);
     } catch (error) {
-      console.error(chalk.red(`\n✗ Device remove failed: ${error.message}\n`));
+      console.error(`\n${fail(`Device remove failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -152,7 +152,7 @@ program
     try {
       await logsCommand(service);
     } catch (error) {
-      console.error(chalk.red(`\n✗ Logs command failed: ${error.message}\n`));
+      console.error(`\n${fail(`Logs command failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -169,7 +169,7 @@ config
     try {
       await configShowCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Config show failed: ${error.message}\n`));
+      console.error(`\n${fail(`Config show failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -181,7 +181,7 @@ config
     try {
       await configPathCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Config path failed: ${error.message}\n`));
+      console.error(`\n${fail(`Config path failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -193,7 +193,7 @@ config
     try {
       await configResetCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Config reset failed: ${error.message}\n`));
+      console.error(`\n${fail(`Config reset failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -205,7 +205,7 @@ program
     try {
       await updateCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Update failed: ${error.message}\n`));
+      console.error(`\n${fail(`Update failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -217,7 +217,7 @@ program
     try {
       await backupCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Backup failed: ${error.message}\n`));
+      console.error(`\n${fail(`Backup failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -229,7 +229,7 @@ program
     try {
       await restoreCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Restore failed: ${error.message}\n`));
+      console.error(`\n${fail(`Restore failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });
@@ -241,7 +241,7 @@ program
     try {
       await uninstallCommand();
     } catch (error) {
-      console.error(chalk.red(`\n✗ Uninstall failed: ${error.message}\n`));
+      console.error(`\n${fail(`Uninstall failed: ${error.message}`)}\n`);
       process.exit(1);
     }
   });

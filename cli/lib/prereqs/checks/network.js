@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { symbols } from '../../theme.js';
 
 /**
  * Check network connectivity to required hosts
@@ -70,7 +71,7 @@ function formatNetworkMessage(results) {
   parts.push('Network:');
 
   for (const [name, reachable] of Object.entries(results)) {
-    const symbol = reachable ? '✓' : '✗';
+    const symbol = reachable ? symbols.ok : symbols.fail;
     parts.push(`${symbol} ${name}`);
   }
 

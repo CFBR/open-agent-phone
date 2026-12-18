@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { execSync, spawn } from 'child_process';
-import chalk from 'chalk';
+import { title, muted } from '../../theme.js';
 
 /**
  * Download a file from URL to local path
@@ -48,21 +48,21 @@ export async function readLines(filePath, count) {
  * @returns {Promise<void>}
  */
 export async function showPreview(filePath, lineCount = 50) {
-  console.log(chalk.yellow('\n📄 Script preview (first 50 lines):'));
-  console.log(chalk.gray('─'.repeat(60)));
+  console.log(title('Script preview (first 50 lines)'));
+  console.log(muted('─'.repeat(60)));
 
   const preview = await readLines(filePath, lineCount);
   const lines = preview.split('\n');
 
   for (let i = 0; i < lines.length; i++) {
-    console.log(chalk.gray(`${(i + 1).toString().padStart(4)} │ ${lines[i]}`));
+    console.log(muted(`${(i + 1).toString().padStart(4)} │ ${lines[i]}`));
   }
 
   if (lines.length === lineCount) {
-    console.log(chalk.gray('     │ ... (truncated)'));
+    console.log(muted('     │ ... (truncated)'));
   }
 
-  console.log(chalk.gray('─'.repeat(60)));
+  console.log(muted('─'.repeat(60)));
 }
 
 /**
@@ -158,7 +158,7 @@ export async function executeScript(url, options = {}) {
   const tempFile = path.join(os.tmpdir(), `prereq_${Date.now()}.sh`);
 
   try {
-    console.log(chalk.cyan(`\nDownloading script from ${url}...`));
+    console.log(muted(`\nDownloading script from ${url}...`));
     await downloadFile(url, tempFile);
 
     // 2. Show preview

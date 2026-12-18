@@ -7,14 +7,14 @@ var requiredMajor = 18;
 
 if (nodeMajor < requiredMajor) {
   console.error('');
-  console.error('\x1b[31m' + 'ERROR: Node.js version too old' + '\x1b[0m');
+  console.error('\x1b[31m' + '✗ Node.js version too old' + '\x1b[0m');
   console.error('  Current: v' + process.versions.node);
   console.error('  Required: v' + requiredMajor + '.0.0 or higher');
   console.error('');
-  console.error('\x1b[33m' + 'To install Node.js ' + requiredMajor + '+:' + '\x1b[0m');
-  console.error('  macOS/Linux: curl -fsSL https://fnm.vercel.app/install | bash');
-  console.error('               fnm install 20 && fnm default 20');
-  console.error('  Or visit: https://nodejs.org/');
+  console.error('\x1b[33m' + '! Install Node.js ' + requiredMajor + '+:' + '\x1b[0m');
+  console.error('  → macOS/Linux: curl -fsSL https://fnm.vercel.app/install | bash');
+  console.error('              fnm install 20 && fnm default 20');
+  console.error('  → Or visit: https://nodejs.org/');
   console.error('');
   process.exit(1);
 }

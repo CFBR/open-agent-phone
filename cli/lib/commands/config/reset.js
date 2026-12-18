@@ -1,18 +1,18 @@
 import fs from 'fs';
-import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { getConfigPath, getConfigDir, configExists } from '../../config.js';
+import { title, warn, muted, fail, ok, field, hint } from '../../theme.js';
 
 /**
  * Config reset command - Reset configuration with confirmation and backup
  * @returns {Promise<void>}
  */
 export async function configResetCommand() {
-  console.log(chalk.bold.cyan('\n🔄 Reset Configuration\n'));
+  console.log(title('Reset configuration'));
 
   // Check if config exists
   if (!configExists()) {
-    console.log(chalk.yellow('⚠️  No configuration found to reset\n'));
+    console.log(warn('No configuration found to reset') + '\n');
     return;
   }
 
@@ -20,9 +20,10 @@ export async function configResetCommand() {
   const configDir = getConfigDir();
 
   // Confirmation prompt
-  console.log(chalk.yellow('⚠️  This will delete your current configuration:'));
-  console.log(chalk.gray(`  ${configPath}\n`));
-  console.log(chalk.gray('A backup will be created before deletion.\n'));
+  console.log(warn('This will delete your current configuration:'));
+  console.log(field('Path', configPath));
+  console.log(muted('A backup will be created before deletion.'));
+  console.log();
 
   const { confirmed } = await inquirer.prompt([
     {
@@ -34,7 +35,7 @@ export async function configResetCommand() {
   ]);
 
   if (!confirmed) {
-    console.log(chalk.gray('\n✗ Reset cancelled\n'));
+    console.log(`\n${muted('Reset cancelled')}\n`);
     return;
   }
 
@@ -43,11 +44,13 @@ export async function configResetCommand() {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backupPath = `${configPath}.backup-${timestamp}`;
     await fs.promises.copyFile(configPath, backupPath);
-    console.log(chalk.green(`\n✓ Backup created: ${backupPath}`));
+    console.log();
+    console.log(ok('Backup created'));
+    console.log(field('Path', backupPath));
 
     // Delete config file
     await fs.promises.unlink(configPath);
-    console.log(chalk.green('✓ Configuration deleted'));
+    console.log(ok('Configuration deleted'));
 
     // Clean up other generated files
     const filesToClean = [
@@ -60,14 +63,15 @@ export async function configResetCommand() {
       const filePath = `${configDir}/${file}`;
       if (fs.existsSync(filePath)) {
         await fs.promises.unlink(filePath);
-        console.log(chalk.gray(`  Removed: ${file}`));
+        console.log(field('Removed', file));
       }
     }
 
-    console.log(chalk.bold.green('\n✓ Configuration reset complete'));
-    console.log(chalk.gray('  Run "claude-phone setup" to configure again\n'));
+    console.log();
+    console.log(ok('Configuration reset complete'));
+    console.log(hint('Run "claude-phone setup" to configure again') + '\n');
   } catch (error) {
-    console.log(chalk.red(`\n✗ Reset failed: ${error.message}\n`));
+    console.log(`\n${fail(`Reset failed: ${error.message}`)}\n`);
     throw error;
   }
 }

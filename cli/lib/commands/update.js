@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { execSync } from 'child_process';
 import { loadConfig, saveConfig, configExists } from '../config.js';
+import { title, label, warn, muted, ok, fail, field, hint, accent } from '../theme.js';
 
 /**
  * Check for git repository
@@ -85,15 +85,15 @@ async function fetchLatestRelease() {
  * @returns {Promise<void>}
  */
 async function updateViaGit(projectRoot) {
-  console.log(chalk.bold('\nUpdating from git...\n'));
+  console.log(title('Updating from git'));
 
   try {
     // Check current branch
     const branch = getCurrentBranch(projectRoot);
-    console.log(chalk.gray(`Current branch: ${branch}`));
+    console.log(field('Current branch', branch));
 
     // Fetch latest
-    console.log(chalk.gray('Fetching latest changes...'));
+    console.log(muted('Fetching latest changes...'));
     execSync('git fetch origin', {
       cwd: projectRoot,
       stdio: 'inherit'
@@ -106,8 +106,9 @@ async function updateViaGit(projectRoot) {
     });
 
     if (status.trim()) {
-      console.log(chalk.yellow('\n⚠️  You have uncommitted changes:'));
-      console.log(chalk.gray(status));
+      console.log(`\n${warn('You have uncommitted changes:')}`);
+      console.log(muted(status.trim()));
+      console.log();
       const { proceed } = await inquirer.prompt([
         {
           type: 'confirm',
@@ -118,25 +119,25 @@ async function updateViaGit(projectRoot) {
       ]);
 
       if (!proceed) {
-        console.log(chalk.gray('\n✗ Update cancelled\n'));
+        console.log(`\n${muted('Update cancelled')}\n`);
         return;
       }
 
       // Stash changes
       execSync('git stash', { cwd: projectRoot, stdio: 'inherit' });
-      console.log(chalk.green('✓ Changes stashed'));
+      console.log(ok('Changes stashed'));
     }
 
     // Pull latest on the branch that is actually checked out.
     const pullTarget = branch && branch !== 'unknown' && branch !== 'HEAD' ? branch : 'main';
-    console.log(chalk.gray(`\nPulling latest changes from origin/${pullTarget}...`));
+    console.log(`\n${muted(`Pulling latest changes from origin/${pullTarget}...`)}`);
     execSync(`git pull origin ${pullTarget}`, {
       cwd: projectRoot,
       stdio: 'inherit'
     });
 
-    console.log(chalk.green('\n✓ Update complete\n'));
-    console.log(chalk.gray('Run "claude-phone status" to verify services\n'));
+    console.log(`\n${ok('Update complete')}\n`);
+    console.log(hint('Run "claude-phone status" to verify services') + '\n');
   } catch (error) {
     throw new Error(`Git update failed: ${error.message}`);
   }
@@ -148,25 +149,31 @@ async function updateViaGit(projectRoot) {
  * @returns {void}
  */
 function showManualInstructions(release) {
-  console.log(chalk.bold('\n📥 Manual Update Instructions\n'));
-  console.log(chalk.gray('Latest version:'), chalk.bold(release.tag_name));
-  console.log(chalk.gray('Released:'), release.published_at.split('T')[0]);
+  console.log(title('Manual update instructions'));
+  console.log(field('Latest version', release.tag_name));
+  console.log(field('Released', release.published_at.split('T')[0]));
   console.log();
 
-  console.log(chalk.bold('To update manually:\n'));
-  console.log(chalk.gray('1. Stop all services:'));
-  console.log(chalk.bold('   claude-phone stop\n'));
+  console.log(label('To update manually:'));
+  console.log();
+  console.log('  1. Stop all services:');
+  console.log(accent('     claude-phone stop'));
+  console.log();
 
-  console.log(chalk.gray('2. Backup your configuration:'));
-  console.log(chalk.bold('   cp ~/.claude-phone/config.json ~/config.json.backup\n'));
+  console.log('  2. Back up your configuration:');
+  console.log(accent('     cp ~/.claude-phone/config.json ~/config.json.backup'));
+  console.log();
 
-  console.log(chalk.gray('3. Run the installer:'));
-  console.log(chalk.bold('   curl -sSL https://raw.githubusercontent.com/CFBR/open-agent-phone/main/install.sh | bash\n'));
+  console.log('  3. Run the installer:');
+  console.log(accent('     curl -sSL https://raw.githubusercontent.com/CFBR/open-agent-phone/main/install.sh | bash'));
+  console.log();
 
-  console.log(chalk.gray('4. Start services:'));
-  console.log(chalk.bold('   claude-phone start\n'));
+  console.log('  4. Start services:');
+  console.log(accent('     claude-phone start'));
+  console.log();
 
-  console.log(chalk.yellow('⚠️  Your configuration will be preserved automatically\n'));
+  console.log(warn('Your configuration will be preserved automatically.'));
+  console.log();
 }
 
 /**
@@ -174,33 +181,35 @@ function showManualInstructions(release) {
  * @returns {Promise<void>}
  */
 export async function updateCommand() {
-  console.log(chalk.bold.cyan('\n🔄 Update Claude Phone\n'));
+  console.log(title('Update Claude Phone'));
 
   const projectRoot = getProjectRoot();
 
   // Backup config before update
   if (configExists()) {
-    console.log(chalk.gray('Backing up configuration...'));
+    console.log(muted('Backing up configuration...'));
     const config = await loadConfig();
     const backupPath = `${process.env.HOME}/.claude-phone/config.json.backup`;
     await saveConfig(config); // This creates a backup automatically
-    console.log(chalk.green(`✓ Config backed up to: ${backupPath}`));
+    console.log(ok('Config backed up'));
+    console.log(field('Location', backupPath));
+    console.log();
   }
 
   // Check if git repo
   if (isGitRepo(projectRoot)) {
-    console.log(chalk.gray('Detected git installation\n'));
+    console.log(muted('Detected git installation') + '\n');
     await updateViaGit(projectRoot);
   } else {
     // Non-git installation - show manual instructions
-    console.log(chalk.gray('Checking for latest release...\n'));
+    console.log(muted('Checking for latest release...') + '\n');
 
     try {
       const release = await fetchLatestRelease();
       showManualInstructions(release);
     } catch (error) {
-      console.log(chalk.red(`\n✗ ${error.message}\n`));
-      console.log(chalk.gray('Visit https://github.com/CFBR/open-agent-phone for manual update\n'));
+      console.log(`\n${fail(error.message)}\n`);
+      console.log(hint('Visit https://github.com/CFBR/open-agent-phone for manual update') + '\n');
     }
   }
 }

@@ -1,7 +1,7 @@
-import chalk from 'chalk';
 import { spawn } from 'child_process';
 import { loadConfig, configExists, getDockerComposePath, getPidPath } from '../config.js';
 import { getApiServerLogPath } from '../process-manager.js';
+import { title, muted, warn, fail, field, hint } from '../theme.js';
 import fs from 'fs';
 
 /**
@@ -11,8 +11,8 @@ import fs from 'fs';
  */
 export async function logsCommand(service = null) {
   if (!configExists()) {
-    console.log(chalk.red('\n✗ Not configured'));
-    console.log(chalk.gray('  Run "claude-phone setup" first\n'));
+    console.log(`\n${fail('Not configured')}`);
+    console.log(hint('Run "claude-phone setup" first') + '\n');
     process.exit(1);
   }
 
@@ -22,25 +22,25 @@ export async function logsCommand(service = null) {
   // Validate service argument
   const validServices = ['voice-app', 'drachtio', 'freeswitch', 'api-server'];
   if (service && !validServices.includes(service)) {
-    console.log(chalk.red(`\n✗ Invalid service: ${service}`));
-    console.log(chalk.gray('  Valid services: voice-app, drachtio, freeswitch, api-server'));
-    console.log(chalk.gray('  Or omit service to tail all logs\n'));
+    console.log(`\n${fail(`Invalid service: ${service}`)}`);
+    console.log(hint('Valid services: voice-app, drachtio, freeswitch, api-server'));
+    console.log(hint('Or omit service to tail all logs') + '\n');
     process.exit(1);
   }
 
   // Header
   if (service) {
-    console.log(chalk.bold.cyan(`\n📋 Tailing logs for ${service}...\n`));
+    console.log(title(`Tailing logs for ${service}`));
   } else {
-    console.log(chalk.bold.cyan('\n📋 Tailing all service logs...\n'));
+    console.log(title('Tailing all service logs'));
   }
 
   // Handle different service options
   if (!service || service === 'voice-app' || service === 'drachtio' || service === 'freeswitch') {
     // Docker container logs
     if (!fs.existsSync(dockerComposePath)) {
-      console.log(chalk.yellow('⚠ Docker containers not configured'));
-      console.log(chalk.gray('  Run "claude-phone start" first\n'));
+      console.log(warn('Docker containers not configured'));
+      console.log(hint('Run "claude-phone start" first') + '\n');
       if (service) {
         process.exit(1);
       }
@@ -59,8 +59,8 @@ export async function logsCommand(service = null) {
     // API server logs
     const pidPath = getPidPath();
     if (!fs.existsSync(pidPath)) {
-      console.log(chalk.yellow('⚠ Claude API server not running'));
-      console.log(chalk.gray('  Run "claude-phone start" first\n'));
+      console.log(warn('Claude API server not running'));
+      console.log(hint('Run "claude-phone start" first') + '\n');
       if (service === 'api-server') {
         process.exit(1);
       }
@@ -94,13 +94,13 @@ function tailDockerLogs(dockerComposePath, service = null) {
   // Handle Ctrl+C gracefully
   process.on('SIGINT', () => {
     child.kill('SIGTERM');
-    console.log(chalk.gray('\n\nStopped tailing logs.\n'));
+    console.log(`\n${muted('Stopped tailing logs')}\n`);
     process.exit(0);
   });
 
   child.on('close', (code) => {
     if (code !== 0 && code !== null) {
-      console.log(chalk.red(`\n✗ Docker logs failed with exit code ${code}\n`));
+      console.log(`\n${fail(`Docker logs failed with exit code ${code}`)}\n`);
       process.exit(code);
     }
   });
@@ -114,13 +114,13 @@ function tailAPIServerLogs(_config) {
   const logPath = getApiServerLogPath();
 
   if (!fs.existsSync(logPath)) {
-    console.log(chalk.yellow('Note: API server log file not found'));
-    console.log(chalk.gray(`  Expected at: ${logPath}`));
-    console.log(chalk.gray('  Start the API server with "claude-phone start" to create it.\n'));
+    console.log(warn('API server log file not found'));
+    console.log(field('Expected at', logPath));
+    console.log(hint('Run "claude-phone start" to create it') + '\n');
     process.exit(1);
   }
 
-  console.log(chalk.gray(`Tailing ${logPath}\n`));
+  console.log(muted(`Tailing ${logPath}`) + '\n');
 
   const child = spawn('tail', ['-f', '-n', '50', logPath], {
     stdio: 'inherit'
@@ -129,13 +129,13 @@ function tailAPIServerLogs(_config) {
   // Handle Ctrl+C
   process.on('SIGINT', () => {
     child.kill('SIGTERM');
-    console.log(chalk.gray('\n\nStopped tailing API server logs.\n'));
+    console.log(`\n${muted('Stopped tailing API server logs')}\n`);
     process.exit(0);
   });
 
   child.on('close', (code) => {
     if (code !== 0 && code !== null) {
-      console.log(chalk.red(`\n✗ Log tail failed with exit code ${code}\n`));
+      console.log(`\n${fail(`Log tail failed with exit code ${code}`)}\n`);
       process.exit(code);
     }
   });
@@ -147,7 +147,7 @@ function tailAPIServerLogs(_config) {
  * @param {object} _config - Configuration object (unused)
  */
 function tailBothServices(dockerComposePath, _config) {
-  console.log(chalk.gray('Showing Docker container logs (API server logs: claude-phone logs api-server)\n'));
+  console.log(hint('Showing Docker container logs (API server logs: claude-phone logs api-server)') + '\n');
 
   const child = spawn('docker', [
     'compose',
@@ -163,13 +163,13 @@ function tailBothServices(dockerComposePath, _config) {
   // Handle Ctrl+C gracefully
   process.on('SIGINT', () => {
     child.kill('SIGTERM');
-    console.log(chalk.gray('\n\nStopped tailing logs.\n'));
+    console.log(`\n${muted('Stopped tailing logs')}\n`);
     process.exit(0);
   });
 
   child.on('close', (code) => {
     if (code !== 0 && code !== null) {
-      console.log(chalk.red(`\n✗ Docker logs failed with exit code ${code}\n`));
+      console.log(`\n${fail(`Docker logs failed with exit code ${code}`)}\n`);
       process.exit(code);
     }
   });

@@ -1,8 +1,7 @@
 import inquirer from 'inquirer';
-import chalk from 'chalk';
-import ora from 'ora';
 import { loadConfig, saveConfig, configExists } from '../../config.js';
 import { writeDockerConfig } from '../../docker.js';
+import { title, label, warn, muted, ok, fail, field, bullet, hint, accent, spinner } from '../../theme.js';
 
 /**
  * Device remove command - Remove a device
@@ -10,11 +9,11 @@ import { writeDockerConfig } from '../../docker.js';
  * @returns {Promise<void>}
  */
 export async function deviceRemoveCommand(deviceName) {
-  console.log(chalk.bold.cyan('\n🗑️  Remove Device\n'));
+  console.log(title('Remove device'));
 
   if (!configExists()) {
-    console.log(chalk.red('✗ Not configured'));
-    console.log(chalk.gray('  Run "claude-phone setup" first\n'));
+    console.log(fail('Not configured'));
+    console.log(hint('Run "claude-phone setup" first') + '\n');
     process.exit(1);
   }
 
@@ -26,10 +25,11 @@ export async function deviceRemoveCommand(deviceName) {
   );
 
   if (deviceIndex === -1) {
-    console.log(chalk.red(`✗ Device "${deviceName}" not found\n`));
-    console.log(chalk.gray('Available devices:'));
+    console.log(fail(`Device "${deviceName}" not found`));
+    console.log();
+    console.log(label('Available devices:'));
     for (const device of config.devices) {
-      console.log(chalk.gray(`  • ${device.name}`));
+      console.log(bullet(device.name));
     }
     console.log();
     process.exit(1);
@@ -39,16 +39,17 @@ export async function deviceRemoveCommand(deviceName) {
 
   // Prevent removing last device
   if (config.devices.length === 1) {
-    console.log(chalk.red('✗ Cannot remove the last device'));
-    console.log(chalk.gray('  At least one device must be configured\n'));
+    console.log(fail('Cannot remove the last device'));
+    console.log(hint('At least one device must be configured') + '\n');
     process.exit(1);
   }
 
   // Confirm removal
-  console.log(chalk.yellow('Device details:'));
-  console.log(chalk.gray(`  Name: ${device.name}`));
-  console.log(chalk.gray(`  Extension: ${device.extension}`));
-  console.log(chalk.gray(`  Voice ID: ${device.voiceId}\n`));
+  console.log(label('Device details:'));
+  console.log(field('Name', device.name));
+  console.log(field('Extension', device.extension));
+  console.log(field('Voice ID', device.voiceId));
+  console.log();
 
   const { confirmed } = await inquirer.prompt([
     {
@@ -60,12 +61,12 @@ export async function deviceRemoveCommand(deviceName) {
   ]);
 
   if (!confirmed) {
-    console.log(chalk.gray('\nCancelled. No changes made.\n'));
+    console.log(`\n${muted('Cancelled. No changes made.')}\n`);
     return;
   }
 
   // Remove device
-  const spinner = ora('Removing device...').start();
+  const removeSpinner = spinner('Removing device...');
   config.devices.splice(deviceIndex, 1);
 
   // Save config
@@ -74,10 +75,13 @@ export async function deviceRemoveCommand(deviceName) {
   // Regenerate Docker config without this device
   await writeDockerConfig(config);
 
-  spinner.succeed(chalk.green('Device removed'));
+  removeSpinner.succeed('Device removed');
 
-  console.log(chalk.bold.green('\n✓ Device removed successfully!'));
-  console.log(chalk.yellow('\n⚠ Restart services to apply changes:'));
-  console.log(chalk.gray('  claude-phone stop'));
-  console.log(chalk.gray('  claude-phone start\n'));
+  console.log();
+  console.log(ok('Device removed'));
+  console.log();
+  console.log(warn('Restart services to apply changes:'));
+  console.log(accent('  claude-phone stop'));
+  console.log(accent('  claude-phone start'));
+  console.log();
 }

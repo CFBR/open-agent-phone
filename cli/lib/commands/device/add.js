@@ -1,9 +1,8 @@
 import inquirer from 'inquirer';
-import chalk from 'chalk';
-import ora from 'ora';
 import { loadConfig, saveConfig, configExists } from '../../config.js';
 import { validateExtension, validateVoiceId } from '../../validators.js';
 import { writeDockerConfig } from '../../docker.js';
+import { title, label, warn, muted, ok, fail, field, hint, accent, spinner } from '../../theme.js';
 
 const GENERIC_TTS_PROVIDERS = ['openai', 'openrouter', 'nanogpt', 'custom'];
 
@@ -12,11 +11,11 @@ const GENERIC_TTS_PROVIDERS = ['openai', 'openrouter', 'nanogpt', 'custom'];
  * @returns {Promise<void>}
  */
 export async function deviceAddCommand() {
-  console.log(chalk.bold.cyan('\n➕ Add New Device\n'));
+  console.log(title('Add device'));
 
   if (!configExists()) {
-    console.log(chalk.red('✗ Not configured'));
-    console.log(chalk.gray('  Run "claude-phone setup" first\n'));
+    console.log(fail('Not configured'));
+    console.log(hint('Run "claude-phone setup" first') + '\n');
     process.exit(1);
   }
 
@@ -132,22 +131,22 @@ export async function deviceAddCommand() {
   // Validate the ElevenLabs voice only when that provider is active.
   let voiceLabel = kokoroVoiceId;
   if (ttsProvider === 'elevenlabs') {
-    const spinner = ora('Validating voice ID with ElevenLabs...').start();
+    const voiceSpinner = spinner('Validating voice ID with ElevenLabs...');
     const voiceResult = await validateVoiceId(config.api.elevenlabs.apiKey, elevenlabsVoiceId);
 
     if (!voiceResult.valid) {
-      spinner.fail(chalk.red(`Voice ID validation failed: ${voiceResult.error}`));
-      console.log(chalk.gray('\nPlease check your voice ID and try again.\n'));
+      voiceSpinner.fail(`Voice ID validation failed: ${voiceResult.error}`);
+      console.log(hint('Check your voice ID and try again') + '\n');
       process.exit(1);
     }
 
-    spinner.succeed(chalk.green(`Voice validated: ${voiceResult.name}`));
+    voiceSpinner.succeed(`Voice validated: ${voiceResult.name}`);
     voiceLabel = `${voiceResult.name} (${elevenlabsVoiceId})`;
   } else if (ttsProvider === 'kokoro') {
-    console.log(chalk.gray(`  Using Kokoro TTS voice: ${kokoroVoiceId} (no API validation needed)`));
+    console.log(muted(`  Using Kokoro TTS voice: ${kokoroVoiceId} (no API validation needed)`));
   } else {
     voiceLabel = `${ttsVoiceId} (${ttsProvider})`;
-    console.log(chalk.gray(`  Using ${ttsProvider} TTS voice: ${ttsVoiceId}`));
+    console.log(muted(`  Using ${ttsProvider} TTS voice: ${ttsVoiceId}`));
   }
 
   // Add device to config
@@ -166,20 +165,23 @@ export async function deviceAddCommand() {
   config.devices.push(newDevice);
 
   // Save config
-  const saveSpinner = ora('Saving configuration...').start();
+  const saveSpinner = spinner('Saving configuration...');
   await saveConfig(config);
 
   // Regenerate Docker config with new device
   await writeDockerConfig(config);
 
-  saveSpinner.succeed(chalk.green('Configuration saved'));
+  saveSpinner.succeed('Configuration saved');
 
-  console.log(chalk.bold.green('\n✓ Device added successfully!'));
-  console.log(chalk.gray('\nDevice details:'));
-  console.log(chalk.gray(`  Name: ${newDevice.name}`));
-  console.log(chalk.gray(`  Extension: ${newDevice.extension}`));
-  console.log(chalk.gray(`  Voice: ${voiceLabel}`));
-  console.log(chalk.yellow('\n⚠ Restart services to apply changes:'));
-  console.log(chalk.gray('  claude-phone stop'));
-  console.log(chalk.gray('  claude-phone start\n'));
+  console.log();
+  console.log(ok('Device added'));
+  console.log(label('Device details:'));
+  console.log(field('Name', newDevice.name));
+  console.log(field('Extension', newDevice.extension));
+  console.log(field('Voice', voiceLabel));
+  console.log();
+  console.log(warn('Restart services to apply changes:'));
+  console.log(accent('  claude-phone stop'));
+  console.log(accent('  claude-phone start'));
+  console.log();
 }

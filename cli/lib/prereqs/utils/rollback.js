@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import chalk from 'chalk';
 import { checkNode } from '../checks/node.js';
 import { checkDocker } from '../checks/docker.js';
 import { checkCompose } from '../checks/compose.js';
+import { title, label, muted, ok, fail, warn, bullet } from '../../theme.js';
 
 /**
  * Get state file path
@@ -91,7 +91,7 @@ export async function saveState(platform) {
   const stateFile = getStateFile();
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), { mode: 0o600 });
 
-  console.log(chalk.gray(`\n✓ Saved prerequisite state to ${stateFile}\n`));
+  console.log(`\n${ok(`Saved prerequisite state to ${stateFile}`)}\n`);
 
   return state;
 }
@@ -111,7 +111,7 @@ export function loadState() {
     const content = fs.readFileSync(stateFile, 'utf-8');
     return JSON.parse(content);
   } catch (error) {
-    console.error(chalk.yellow(`⚠️  Could not load state file: ${error.message}`));
+    console.error(warn(`Could not load state file: ${error.message}`));
     return null;
   }
 }
@@ -122,23 +122,24 @@ export function loadState() {
  * @returns {void}
  */
 export function showRollbackInfo(savedState) {
-  console.log(chalk.yellow('\n📋 Previous State\n'));
+  console.log(title('Previous state'));
 
   if (!savedState) {
-    console.log(chalk.gray('No saved state found.\n'));
+    console.log(muted('No saved state found') + '\n');
     return;
   }
 
   const date = new Date(savedState.timestamp);
-  console.log(chalk.gray(`Saved: ${date.toLocaleString()}\n`));
+  console.log(muted(`Saved: ${date.toLocaleString()}`));
+  console.log();
 
   // Node.js
   if (savedState.prereqs.node) {
     const node = savedState.prereqs.node;
     if (node.installed) {
-      console.log(chalk.cyan(`Node.js: v${node.version}`));
+      console.log(muted('  Node.js:') + ` v${node.version}`);
     } else {
-      console.log(chalk.gray('Node.js: not installed'));
+      console.log(muted('  Node.js: not installed'));
     }
   }
 
@@ -146,9 +147,9 @@ export function showRollbackInfo(savedState) {
   if (savedState.prereqs.docker) {
     const docker = savedState.prereqs.docker;
     if (docker.installed) {
-      console.log(chalk.cyan(`Docker: v${docker.version}`));
+      console.log(muted('  Docker:') + ` v${docker.version}`);
     } else {
-      console.log(chalk.gray('Docker: not installed'));
+      console.log(muted('  Docker: not installed'));
     }
   }
 
@@ -156,15 +157,15 @@ export function showRollbackInfo(savedState) {
   if (savedState.prereqs.compose) {
     const compose = savedState.prereqs.compose;
     if (compose.installed) {
-      console.log(chalk.cyan(`Docker Compose: v${compose.version} (${compose.variant})`));
+      console.log(muted('  Docker Compose:') + ` v${compose.version} (${compose.variant})`);
     } else {
-      console.log(chalk.gray('Docker Compose: not installed'));
+      console.log(muted('  Docker Compose: not installed'));
     }
   }
 
   console.log('');
-  console.log(chalk.yellow('⚠️  Automatic rollback is limited.'));
-  console.log(chalk.gray('Package uninstallation may require manual intervention.'));
+  console.log(warn('Automatic rollback is limited.'));
+  console.log(muted('Package uninstallation may require manual intervention.'));
   console.log('');
 }
 
@@ -174,36 +175,39 @@ export function showRollbackInfo(savedState) {
  * @returns {Promise<{success: boolean}>}
  */
 export async function rollback(savedState) {
-  console.log(chalk.yellow('\n🔄 Rollback\n'));
+  console.log(title('Rollback'));
 
   if (!savedState) {
-    console.log(chalk.red('No saved state found. Cannot rollback.\n'));
+    console.log(fail('No saved state found. Cannot rollback.') + '\n');
     return { success: false };
   }
 
   showRollbackInfo(savedState);
 
-  console.log(chalk.yellow('Note: Rollback functionality is limited.'));
-  console.log(chalk.yellow('You may need to manually uninstall packages.\n'));
+  console.log(warn('Rollback functionality is limited.'));
+  console.log(muted('You may need to manually uninstall packages.') + '\n');
 
-  console.log(chalk.gray('Rollback suggestions:\n'));
+  console.log(label('Rollback suggestions:'));
+  console.log();
 
   // Node.js rollback
   if (!savedState.prereqs.node.installed) {
-    console.log(chalk.cyan('To remove Node.js:'));
-    console.log(chalk.gray('  Ubuntu/Debian: sudo apt-get remove nodejs npm'));
-    console.log(chalk.gray('  Fedora/RHEL: sudo dnf remove nodejs npm'));
-    console.log(chalk.gray('  Arch: sudo pacman -R nodejs npm'));
-    console.log(chalk.gray('  macOS: brew uninstall node@20\n'));
+    console.log(label('To remove Node.js:'));
+    console.log(bullet('Ubuntu/Debian: sudo apt-get remove nodejs npm'));
+    console.log(bullet('Fedora/RHEL: sudo dnf remove nodejs npm'));
+    console.log(bullet('Arch: sudo pacman -R nodejs npm'));
+    console.log(bullet('macOS: brew uninstall node@20'));
+    console.log();
   }
 
   // Docker rollback
   if (!savedState.prereqs.docker.installed) {
-    console.log(chalk.cyan('To remove Docker:'));
-    console.log(chalk.gray('  Ubuntu/Debian: sudo apt-get remove docker-ce docker-ce-cli containerd.io'));
-    console.log(chalk.gray('  Fedora/RHEL: sudo dnf remove docker-ce docker-ce-cli containerd.io'));
-    console.log(chalk.gray('  Arch: sudo pacman -R docker'));
-    console.log(chalk.gray('  macOS: Uninstall Docker Desktop from Applications\n'));
+    console.log(label('To remove Docker:'));
+    console.log(bullet('Ubuntu/Debian: sudo apt-get remove docker-ce docker-ce-cli containerd.io'));
+    console.log(bullet('Fedora/RHEL: sudo dnf remove docker-ce docker-ce-cli containerd.io'));
+    console.log(bullet('Arch: sudo pacman -R docker'));
+    console.log(bullet('macOS: Uninstall Docker Desktop from Applications'));
+    console.log();
   }
 
   return { success: true };
@@ -218,6 +222,6 @@ export function clearState() {
 
   if (fs.existsSync(stateFile)) {
     fs.unlinkSync(stateFile);
-    console.log(chalk.gray('✓ Cleared prerequisite state\n'));
+    console.log(`${ok('Cleared prerequisite state')}\n`);
   }
 }

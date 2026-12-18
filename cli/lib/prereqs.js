@@ -1,4 +1,3 @@
-import chalk from 'chalk';
 import inquirer from 'inquirer';
 import { detectPlatform } from './prereqs/platform.js';
 import { checkNode } from './prereqs/checks/node.js';
@@ -10,6 +9,7 @@ import { installNode } from './prereqs/installers/node.js';
 import { installDocker } from './prereqs/installers/docker.js';
 import { installDockerDesktop } from './prereqs/installers/docker-desktop.js';
 import { saveState, loadState, rollback } from './prereqs/utils/rollback.js';
+import { title, field, muted, ok, fail, warn, hint, bullet } from './theme.js';
 
 /**
  * Run all prerequisite checks
@@ -20,16 +20,16 @@ import { saveState, loadState, rollback } from './prereqs/utils/rollback.js';
 export async function runPrereqChecks(options = {}) {
   const { type = 'both' } = options;
 
-  console.log(chalk.bold.cyan('\n🔍 Checking prerequisites...\n'));
+  console.log(title('Prerequisites check'));
 
   // Detect platform
   const platform = await detectPlatform();
 
-  console.log(chalk.gray(`Platform: ${platform.os} (${platform.arch})`));
+  console.log(field('Platform', `${platform.os} (${platform.arch})`));
   if (platform.isPi) {
-    console.log(chalk.cyan('🥧 Raspberry Pi detected'));
+    console.log(bullet('Raspberry Pi detected'));
   }
-  console.log('');
+  console.log();
 
   // Determine which checks to run based on type
   const checksToRun = [];
@@ -63,17 +63,17 @@ export async function runPrereqChecks(options = {}) {
   const allPassed = checkAllPassed(results);
 
   if (allPassed) {
-    console.log(chalk.green('\n✅ All prerequisites met!\n'));
+    console.log(`${ok('All prerequisites met')}\n`);
     return { success: true, results };
   }
 
   // Some checks failed - offer auto-fix
-  console.log(chalk.yellow('\n❌ Some prerequisites not met.\n'));
+  console.log(`${fail('Some prerequisites not met')}\n`);
 
   // Check if we're offline (only if network check was run)
   if (results.network && results.network.autoFixDisabled) {
-    console.log(chalk.yellow('⚠️  Auto-fix is disabled (npm registry unreachable)'));
-    console.log(chalk.gray('Please check your internet connection.\n'));
+    console.log(warn('Auto-fix is disabled (npm registry unreachable)'));
+    console.log(hint('Check your internet connection') + '\n');
     return { success: false, results };
   }
 
@@ -81,7 +81,7 @@ export async function runPrereqChecks(options = {}) {
   const fixResult = await offerAutoFix(results, platform);
 
   if (fixResult.success) {
-    console.log(chalk.green('\n✅ All prerequisites now met!\n'));
+    console.log(`${ok('All prerequisites now met')}\n`);
     return { success: true, results };
   }
 
@@ -96,9 +96,9 @@ export async function runPrereqChecks(options = {}) {
 function displayResults(results) {
   for (const result of Object.values(results)) {
     if (result.passed) {
-      console.log(chalk.green(`  ✓ ${result.message}`));
+      console.log(`  ${ok(result.message)}`);
     } else {
-      console.log(chalk.red(`  ✗ ${result.message}`));
+      console.log(`  ${fail(result.message)}`);
     }
   }
 }
@@ -139,15 +139,16 @@ async function offerAutoFix(results, platform) {
   }
 
   if (results.disk && !results.disk.passed) {
-    console.log(chalk.red('\n❌ Insufficient disk space.'));
-    console.log(chalk.yellow(`Required: ${results.disk.required}, Available: ${results.disk.available || 'unknown'}`));
-    console.log(chalk.gray('Please free up disk space and try again.\n'));
+    console.log(`\n${fail('Insufficient disk space')}`);
+    console.log(field('Required', results.disk.required));
+    console.log(field('Available', results.disk.available || 'unknown'));
+    console.log(hint('Free up disk space and try again') + '\n');
     return { success: false };
   }
 
   if (results.compose && !results.compose.passed) {
-    console.log(chalk.yellow('\n⚠️  Docker Compose is usually installed with Docker.'));
-    console.log(chalk.gray('If Docker installation succeeds, Docker Compose should be available.\n'));
+    console.log(`\n${warn('Docker Compose is usually installed with Docker.')}`);
+    console.log(muted('If Docker installation succeeds, Docker Compose should be available.') + '\n');
   }
 
   if (failures.length === 0) {
@@ -177,13 +178,13 @@ async function offerAutoFix(results, platform) {
 
     if (!fixResult.success) {
       if (fixResult.cancelled) {
-        console.log(chalk.gray('\nSetup cancelled by user.'));
-        console.log(chalk.gray('Run "claude-phone setup" again after installing prerequisites manually.\n'));
+        console.log(`\n${muted('Setup cancelled by user.')}`);
+        console.log(hint('Run "claude-phone setup" again after installing prerequisites manually') + '\n');
         return { success: false };
       }
 
       // Installation failed
-      console.log(chalk.red('\n❌ Auto-fix failed.'));
+      console.log(`\n${fail('Auto-fix failed')}`);
 
       // Offer rollback
       const { shouldRollback } = await inquirer.prompt([
@@ -205,7 +206,7 @@ async function offerAutoFix(results, platform) {
   }
 
   // Re-run checks to verify
-  console.log(chalk.cyan('\n🔍 Re-checking prerequisites...\n'));
+  console.log(title('Prerequisites check'));
 
   const [nodeResult, dockerResult, composeResult] = await Promise.all([
     checkNode(platform),
